@@ -29,12 +29,17 @@
         h1 { font-size: 18px; margin: 0 0 8px; letter-spacing: -.2px; }
         p { font-size: 13px; line-height: 1.6; color: #57534e; margin: 0 0 20px; }
         .btn {
-            display: block; width: 100%; padding: 13px 18px; border: 0; border-radius: 13px;
-            background: #dc2626; color: #fff; font-size: 14px; font-weight: 700;
-            text-decoration: none; cursor: pointer;
+            display: block; width: 100%; padding: 14px 18px; border: 0; border-radius: 13px;
+            background: #dc2626; color: #fff; font-size: 15px; font-weight: 700;
+            text-decoration: none; cursor: pointer; box-shadow: 0 8px 20px rgba(220, 38, 38, .28);
         }
         .btn:active { background: #b91c1c; }
-        .status { margin-top: 16px; font-size: 12px; color: #a8a29e; }
+        .hint {
+            margin-top: 14px; padding: 11px 13px; border-radius: 11px;
+            background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
+            font-size: 12px; line-height: 1.55; text-align: left;
+        }
+        .status { margin-top: 14px; font-size: 12px; color: #a8a29e; }
     </style>
 </head>
 <body>
@@ -43,29 +48,64 @@
         @if (! empty($error))
             <h1>Login gagal</h1>
             <p>{{ $error }}</p>
-            <a id="openApp" class="btn" href="{{ $deepLink }}">Kembali ke Aplikasi</a>
+            <a id="openApp" class="btn" href="{{ $deepLink }}"
+               data-deep-link="{{ $deepLink }}" data-intent-link="{{ $intentLink }}">Kembali ke Aplikasi</a>
         @else
             <h1>Login berhasil</h1>
-            <p>Kembali ke aplikasi Azam Tabungan untuk melanjutkan. Jika tidak kembali otomatis, tekan tombol di bawah.</p>
-            <a id="openApp" class="btn" href="{{ $deepLink }}">Buka Aplikasi</a>
+            <p>Kembali ke aplikasi Azam Tabungan untuk melanjutkan.</p>
+            <a id="openApp" class="btn" href="{{ $deepLink }}"
+               data-deep-link="{{ $deepLink }}" data-intent-link="{{ $intentLink }}">Buka Aplikasi</a>
         @endif
+
+        <div class="hint" id="hint" hidden>
+            Aplikasi tidak terbuka otomatis? Tekan tombol di atas, lalu pilih
+            <strong>Azam Tabungan</strong> jika muncul pilihan.
+        </div>
+
         <p class="status" id="status">&nbsp;</p>
     </div>
 
     <script>
         (() => {
-            const deepLink = @json($deepLink);
             const openApp = document.getElementById('openApp');
             const status = document.getElementById('status');
+            const hint = document.getElementById('hint');
 
-            // Picu deep link segera; pengguna sudah berinteraksi dengan Google
-            // sehingga browser mengizinkan navigasi ini.
-            window.location.href = deepLink;
+            const deepLink = openApp.dataset.deepLink;
+            const intentLink = openApp.dataset.intentLink;
 
-            // Jika tetap di halaman ini berarti deep link tidak terbuka otomatis.
-            window.setTimeout(() => {
-                status.textContent = 'Menunggu aplikasi terbuka… Tekan "Buka Aplikasi" bila perlu.';
-            }, 1200);
+            // Chrome/Chromium mengabaikan navigasi otomatis ke skema kustom,
+            // tetapi mengenali `intent://…#Intent;…;end` sehingga aplikasi
+            // langsung diluncurkan. Browser lain memakai skema `azam://`.
+            const ua = navigator.userAgent;
+            const isChromium = /Chrome\/|CriOS\/|EdgA\/|SamsungBrowser\//.test(ua)
+                && !/Firefox\/|FxiOS\//.test(ua);
+
+            const target = isChromium && intentLink ? intentLink : deepLink;
+
+            if (isChromium && intentLink) {
+                openApp.href = intentLink;
+            }
+
+            const revealHint = () => {
+                hint.hidden = false;
+                status.textContent = 'Menunggu aplikasi terbuka…';
+            };
+
+            // Coba buka otomatis sekali. Pada banyak browser ini diblokir tanpa
+            // interaksi pengguna, jadi tombol tetap disediakan sebagai jalur utama.
+            const attempt = () => {
+                status.textContent = 'Membuka aplikasi…';
+
+                try {
+                    window.location.href = target;
+                } catch {
+                    // Diabaikan: tombol di atas tetap bisa ditekan.
+                }
+            };
+
+            window.setTimeout(attempt, 200);
+            window.setTimeout(revealHint, 1500);
 
             document.addEventListener('visibilitychange', () => {
                 if (document.hidden) {

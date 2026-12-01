@@ -22,7 +22,9 @@ class AuthProvider extends ChangeNotifier {
   final DeepLinkService _deepLinks;
 
   /// How long the app waits for the browser to come back after a Google login.
-  static const Duration _googleHandoffTimeout = Duration(minutes: 2);
+  ///
+  /// Disamakan dengan masa berlaku kode sekali pakai di server (5 menit).
+  static const Duration _googleHandoffTimeout = Duration(minutes: 5);
 
   bool _initialized = false;
   bool _busy = false;
@@ -52,7 +54,9 @@ class AuthProvider extends ChangeNotifier {
     final initialLink = await _deepLinks.getInitialLink();
 
     if (initialLink != null) {
-      _handleDeepLink(initialLink);
+      // Tunggu penyelesaiannya agar status login sudah final sebelum UI
+      // memutuskan menampilkan halaman login atau dashboard.
+      await _completeInitialLink(initialLink);
     }
 
     final token = await _store.readToken();
@@ -179,6 +183,31 @@ class AuthProvider extends ChangeNotifier {
 
     _error = null;
     notifyListeners();
+  }
+
+  /// Processes the link that launched the app and waits for the result.
+  Future<void> _completeInitialLink(String link) async {
+    final uri = Uri.tryParse(link);
+
+    if (uri == null) {
+      return;
+    }
+
+    final error = uri.queryParameters['error'];
+
+    if (error != null && error.isNotEmpty) {
+      _error = error;
+      notifyListeners();
+      return;
+    }
+
+    final code = uri.queryParameters['code'];
+
+    if (code == null || code.isEmpty) {
+      return;
+    }
+
+    await _exchangeCode(code);
   }
 
   /// Handles a link received from the native side.

@@ -45,7 +45,10 @@ aplikasi Android hanya menyimpan token akses (Sanctum) secara aman.
 
 - Tema `shadcn_ui` dengan aksen **merah, putih, dan oranye**.
 - Login Google lewat browser (alur OAuth yang sama dengan versi web) atau
-  username & password.
+  username & password. Niat login dari aplikasi disimpan di **session**, karena
+  Google mengembalikan pengguna ke `redirect_uri` tanpa query string asli; server
+  lalu menampilkan halaman perantara yang membuka aplikasi melalui
+  `intent://…;package=com.billnesia.azam;end` (Chrome) atau `azam://` (browser lain).
 - Dashboard, pencatatan (tambah/ubah/hapus), pencarian, filter, dan pagination.
   Setiap akun hanya melihat catatannya sendiri.
 

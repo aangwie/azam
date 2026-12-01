@@ -28,6 +28,12 @@ class MainActivity : FlutterActivity() {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getInitialLink" -> {
+                        // Baca ulang dari intent sebagai jaring pengaman bila
+                        // tautan belum sempat tersimpan saat engine dibuat.
+                        if (pendingLink == null) {
+                            readInitialLink()
+                        }
+
                         result.success(pendingLink)
                         pendingLink = null
                     }
@@ -46,17 +52,17 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        handleIntent(intent)
+        // Cold start: Dart belum memasang handler, jadi tautan hanya disimpan.
+        // Memanggil invokeMethod di sini akan hilang tanpa jejak.
+        readInitialLink()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIntent(intent)
-    }
 
-    private fun handleIntent(intent: Intent?) {
-        val data = intent?.data ?: return
+        // Warm start: engine Dart sudah berjalan sehingga aman di-invoke.
+        val data = intent.data ?: return
 
         if (!isOurScheme(data)) {
             return
@@ -66,11 +72,23 @@ class MainActivity : FlutterActivity() {
         intent.data = null
 
         val currentChannel = channel
+
         if (currentChannel == null) {
             pendingLink = link
         } else {
             currentChannel.invokeMethod("onDeepLink", link)
         }
+    }
+
+    private fun readInitialLink() {
+        val data = intent?.data ?: return
+
+        if (!isOurScheme(data)) {
+            return
+        }
+
+        pendingLink = data.toString()
+        intent.data = null
     }
 
     private fun isOurScheme(uri: Uri): Boolean {

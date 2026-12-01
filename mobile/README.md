@@ -51,12 +51,19 @@ Aplikasi memakai **alur OAuth yang sama dengan versi web**, sehingga tidak perlu
 OAuth client tambahan atau `google-services.json`:
 
 1. Aplikasi membuka `https://azam.billnesia.com/auth/google?mobile=android` di
-   browser perangkat (Custom Tab).
-2. Pengguna memilih akun Google. Server memproses callback
-   `/auth/google/callback` seperti login web biasa.
-3. Server membuat **kode sekali pakai** (berlaku 5 menit) lalu mengarahkan
-   browser ke deep link `azam://auth/callback?code=...`.
-4. Aplikasi menukar kode tersebut ke `POST /api/v1/auth/google/exchange` dan
+   browser perangkat.
+2. Server **menyimpan niat handoff di session** lalu mengarahkan ke Google.
+   Session ini penting karena Google hanya mengembalikan pengguna ke
+   `redirect_uri` (`/auth/google/callback`) **tanpa** query string asli, sehingga
+   `?mobile=android` tidak ikut terbawa.
+3. Pengguna memilih akun Google. Server memproses callback seperti login web
+   biasa, membuat **kode sekali pakai** (berlaku 5 menit), lalu menampilkan
+   halaman perantara yang membuka aplikasi.
+4. Halaman perantara memakai skema `intent://auth/callback?...#Intent;scheme=azam;package=com.billnesia.azam;end`
+   pada Chrome/Chromium (skema kustom biasa diabaikan browser), dan `azam://`
+   pada browser lain. Tombol **Buka Aplikasi** tersedia sebagai jalur utama
+   karena navigasi otomatis bisa diblokir.
+5. Aplikasi menukar kode tersebut ke `POST /api/v1/auth/google/exchange` dan
    menerima token Sanctum.
 
 Karena itu, syaratnya hanya konfigurasi Google yang **sudah dipakai versi web**:
@@ -72,7 +79,22 @@ Karena itu, syaratnya hanya konfigurasi Google yang **sudah dipakai versi web**:
 > tanpa memilih akun lagi.
 
 Deep link `azam://auth/callback` didaftarkan pada `AndroidManifest.xml` dan
-ditangani oleh `MainActivity.kt` melalui method channel `azam/deeplink`.
+ditangani oleh `MainActivity.kt` melalui method channel `azam/deeplink`:
+
+- **Cold start** (aplikasi belum berjalan): tautan disimpan lalu diambil Dart
+  lewat `getInitialLink()`.
+- **Warm start** (aplikasi di latar belakang): tautan dikirim lewat
+  `onDeepLink` sehingga login selesai tanpa memuat ulang aplikasi.
+
+### Jika aplikasi tidak terbuka setelah login Google
+
+1. Pastikan APK yang terpasang adalah versi terbaru (folder `releases/`), karena
+   perbaikan handoff ada di sisi server **dan** aplikasi.
+2. Setelah halaman “Login berhasil” muncul di browser, tekan tombol
+   **Buka Aplikasi**. Bila muncul pilihan aplikasi, pilih **Azam Tabungan**.
+3. Pastikan aplikasi tidak dinonaktifkan/dibekukan oleh penghemat baterai
+   (beberapa perangkat membatasi peluncuran aplikasi dari browser).
+4. Cek `php artisan config:clear` di server agar perubahan `.env`/kode terbaca.
 
 
 ## Unduhan APK
