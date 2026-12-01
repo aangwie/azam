@@ -19,7 +19,7 @@ Aplikasi pencatatan keuangan tabungan **masuk (debet)** dan **keluar (kredit)** 
   - Edit dan hapus transaksi.
 - **Pengaturan**
   - Update aplikasi via GitHub (`git pull`) dengan token `github_pat_xxxxxxxxxxx`.
-  - Pengaturan repository dan branch, token disimpan terenkripsi.
+  - Repository dan branch terdeteksi otomatis dari Git, token disimpan terenkripsi.
   - Tombol migrasi database dan clear cache.
   - Informasi lingkungan aplikasi.
 - **Desain** dengan aksen merah, putih, orange, dan hijau emerald, serta sidebar responsif.
@@ -67,7 +67,9 @@ Buka `http://127.0.0.1:8000`.
 
 1. Buka [Google Cloud Console](https://console.cloud.google.com/apis/credentials).
 2. Buat **OAuth 2.0 Client ID** bertipe *Web application*.
-3. Tambahkan **Authorized redirect URI**: `http://domain-anda/auth/google/callback` (atau `http://localhost:8000/auth/google/callback` untuk lokal).
+3. Tambahkan **Authorized redirect URI**:
+   - Lokal: `http://localhost:8000/auth/google/callback`
+   - Hosting: `https://azam.billnesia.com/auth/google/callback`
 4. Isi `.env`:
 
 ```env
@@ -83,17 +85,114 @@ Lalu jalankan `php artisan config:clear`.
 
 Catatan: jika email Google sama dengan email user yang sudah ada, akun akan ditautkan otomatis. Akun Google baru hanya dibuat jika emailnya ada di `GOOGLE_ALLOWED_EMAILS` atau sudah terdaftar sebelumnya.
 
+### Troubleshooting: “Akses diblokir: Permintaan aplikasi ini tidak valid”
+
+Pesan tersebut berasal dari Google dan umumnya berarti **`Error 400: redirect_uri_mismatch`**: URI callback yang dikirim aplikasi tidak sama persis dengan yang terdaftar di Google Cloud Console.
+
+1. Pastikan OAuth client bertipe **Web application** (bukan Desktop/Android/iOS).
+2. Buka **APIs & Services → Credentials → OAuth 2.0 Client ID** yang dipakai.
+3. Pada **Authorized redirect URIs**, tambahkan persis:
+   - `http://localhost:8000/auth/google/callback`
+   - `http://127.0.0.1:8000/auth/google/callback` (jika memakai host ini)
+4. Simpan, lalu tunggu 5–10 menit agar perubahan berlaku.
+5. Jalankan `php artisan config:clear`, lalu buka aplikasi melalui URL yang sama dengan URI terdaftar, misalnya `http://localhost:8000`.
+6. Jika memakai domain/port lain, sesuaikan `GOOGLE_REDIRECT_URI` di `.env` dan daftarkan URI tersebut.
+
+Jika muncul pesan **“aplikasi ini belum diverifikasi”**, tambahkan email Anda sebagai **Test user** pada OAuth consent screen (mode Testing) atau publish aplikasi.
+
+Jika setelah deploy tombol Google mengarah ke `redirect_uri=http://localhost:8000/...`, berarti `GOOGLE_REDIRECT_URI` di `.env` server belum diubah. Ubah menjadi `https://azam.billnesia.com/auth/google/callback`, lalu jalankan `php artisan optimize:clear`.
+
 ## Update Aplikasi via GitHub
 
 1. Masuk ke menu **Pengaturan**.
 2. Isi **Personal Access Token** dengan format `github_pat_xxxxxxxxxxx`.
    - Disarankan *fine-grained token* dengan akses **Read** pada repository.
-3. Isi repository dengan format `pemilik/repository` dan branch (default `main`).
+3. Repository dan branch **terdeteksi otomatis** dari remote Git aplikasi (contoh: `aangwie/azam` pada branch `main`), jadi tidak perlu diisi manual. Kolom tersebut hanya perlu diubah jika ingin memakai repository/branch lain.
 4. Simpan, lalu tekan **Update Sekarang** untuk menjalankan `git pull`.
 
 Syarat penting: aplikasi harus di-deploy sebagai hasil `git clone` dari repository tersebut. Folder aplikasi harus memiliki direktori `.git`, jika tidak maka `git pull` akan gagal (aplikasi akan menampilkan pesan kesalahan).
 
+Perintah yang dijalankan: `git pull --ff-only <url-repository-dengan-token> <branch>`. Jika branch lokal memiliki perubahan yang belum di-commit, pembaruan akan ditolak agar tidak menimpa pekerjaan lokal.
+
 Aset frontend (`public/build`) ikut di-commit ke repository agar perubahan tampilan langsung aktif setelah `git pull`. Jalankan `npm run build` sebelum push jika ada perubahan CSS/JS. Jika dependensi Composer berubah, jalankan `composer install` di server setelah update.
+
+## Deploy ke Hosting (https://azam.billnesia.com)
+
+### 1. Siapkan `.env` di server
+
+`.env` tidak ikut Git (sengaja di-ignore). Buat file `.env` di folder aplikasi server, lalu isi:
+
+```env
+APP_NAME="Azam Tabungan"
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://azam.billnesia.com
+APP_TIMEZONE=Asia/Jakarta
+
+# Hasil dari: php artisan key:generate
+APP_KEY=
+
+DB_CONNECTION=mysql
+DB_HOST=localhost
+DB_PORT=3306
+DB_DATABASE=nama_database_dari_cpanel
+DB_USERNAME=nama_user_database
+DB_PASSWORD=password_database
+
+SESSION_DRIVER=database
+SESSION_SECURE_COOKIE=true
+
+CACHE_STORE=database
+QUEUE_CONNECTION=database
+
+GOOGLE_CLIENT_ID=xxxxx.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=xxxxx
+GOOGLE_REDIRECT_URI="https://azam.billnesia.com/auth/google/callback"
+GOOGLE_ALLOWED_EMAILS=wirawan.aang5@gmail.com
+```
+
+Catatan:
+- `APP_URL` harus `https://` dan tanpa garis miring di akhir.
+- `SESSION_SECURE_COOKIE=true` wajib untuk HTTPS. Jika mengakses lewat http lokal, ubah ke `false`.
+- Jangan mengaktifkan `APP_DEBUG=true` di hosting karena dapat membocorkan informasi server.
+
+### 2. Document root
+
+Arahkan document root subdomain `azam.billnesia.com` ke folder **`public`** aplikasi, misalnya:
+
+```
+/home/USER/azam/public
+```
+
+Jangan mengarahkan ke folder root project, karena `.env` dan folder `vendor` bisa ikut terekspos.
+
+### 3. Perintah di server
+
+```bash
+composer install --no-dev --optimize-autoloader
+php artisan key:generate
+php artisan migrate --force
+php artisan db:seed --class=AdminSeeder --force
+php artisan optimize
+```
+
+Jika `public/build` sudah ikut ter-commit, tidak perlu menjalankan `npm run build` di server.
+
+Pastikan folder `storage` dan `bootstrap/cache` dapat ditulis oleh web server (biasanya `755` atau `775`).
+
+### 4. Google Cloud Console untuk domain hosting
+
+Tambahkan di OAuth client yang sama:
+
+- **Authorized redirect URI**: `https://azam.billnesia.com/auth/google/callback`
+- **Authorized JavaScript origin**: `https://azam.billnesia.com`
+- **Authorized domain** (OAuth consent screen): `billnesia.com`
+
+Pastikan SSL `azam.billnesia.com` aktif (Let's Encrypt/AutoSSL di cPanel) sebelum mencoba login Google.
+
+### 5. Catatan shared hosting
+
+Fitur **Update Sekarang** (`git pull`) memerlukan fungsi PHP `proc_open` dan binary `git`. Jika hosting menonaktifkannya, pembaruan dapat dilakukan manual lewat cPanel Git™ Version Control atau terminal SSH.
 
 ## Semantik Transaksi
 

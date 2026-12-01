@@ -38,7 +38,7 @@
                     @csrf
 
                     <div>
-                        <label for="github_token" class="form-label">Personal Access Token GitHub <span class="text-red-500">*</span></label>
+                        <label for="github_token" class="form-label">Personal Access Token GitHub @unless ($hasToken)<span class="text-red-500">*</span>@endunless</label>
                         <div class="relative">
                             <span class="pointer-events-none absolute inset-y-0 left-0 grid w-11 place-items-center text-slate-400">
                                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" /></svg>
@@ -58,16 +58,35 @@
                         @endif
                     </div>
 
+                    @if ($detectedRepo)
+                        <div class="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-[11px] leading-relaxed text-emerald-800">
+                            <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                            <p>Repository terdeteksi otomatis: <span class="font-mono font-bold">{{ $detectedRepo }}</span> pada branch <span class="font-mono font-bold">{{ $detectedBranch ?: 'main' }}</span>. Anda cukup mengisi token GitHub.</p>
+                        </div>
+                    @endif
+
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div>
-                            <label for="github_repo" class="form-label">Repository GitHub <span class="text-red-500">*</span></label>
-                            <input id="github_repo" name="github_repo" type="text" value="{{ old('github_repo', $repo) }}" placeholder="pemilik/repository" class="form-input">
-                            <p class="mt-1.5 text-[11px] text-slate-400">Contoh: <span class="font-mono text-[10px] text-slate-500">azam/tabungan-app</span></p>
+                            <label for="github_repo" class="form-label">Repository GitHub</label>
+                            <input id="github_repo" name="github_repo" type="text" value="{{ old('github_repo', $repo) }}" placeholder="{{ $detectedRepo ?: 'pemilik/repository' }}" class="form-input">
+                            <p class="mt-1.5 text-[11px] text-slate-400">
+                                @if ($detectedRepo)
+                                    Terisi otomatis dari remote Git. Ubah hanya jika ingin memakai repository lain.
+                                @else
+                                    Contoh: <span class="font-mono text-[10px] text-slate-500">aangwie/azam</span>
+                                @endif
+                            </p>
                         </div>
                         <div>
                             <label for="github_branch" class="form-label">Branch</label>
-                            <input id="github_branch" name="github_branch" type="text" value="{{ old('github_branch', $branch) }}" placeholder="main" class="form-input">
-                            <p class="mt-1.5 text-[11px] text-slate-400">Branch yang akan di-pull, default <span class="font-mono text-[10px] text-slate-500">main</span>.</p>
+                            <input id="github_branch" name="github_branch" type="text" value="{{ old('github_branch', $branch) }}" placeholder="{{ $detectedBranch ?: 'main' }}" class="form-input">
+                            <p class="mt-1.5 text-[11px] text-slate-400">
+                                @if ($detectedBranch)
+                                    Terdeteksi dari branch aktif <span class="font-mono text-[10px] text-slate-500">{{ $detectedBranch }}</span>.
+                                @else
+                                    Branch yang akan di-pull, default <span class="font-mono text-[10px] text-slate-500">main</span>.
+                                @endif
+                            </p>
                         </div>
                     </div>
 
@@ -90,7 +109,7 @@
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <p class="text-xs font-extrabold text-slate-700">Jalankan pembaruan sekarang</p>
-                            <p class="text-[11px] text-slate-400">Pastikan konfigurasi di atas sudah benar dan tersimpan.</p>
+                            <p class="text-[11px] text-slate-400">Token tersimpan dan repository terdeteksi otomatis dari Git. Klik untuk menarik versi terbaru.</p>
                         </div>
                         <form method="POST" action="{{ route('settings.update') }}" onsubmit="return confirm('Jalankan git pull untuk memperbarui aplikasi sekarang?');">
                             @csrf
@@ -180,16 +199,34 @@
                         <dt class="text-slate-400">Lingkungan</dt>
                         <dd><span class="badge {{ app()->environment('production') ? 'bg-emerald-50 text-emerald-700' : 'bg-orange-50 text-orange-700' }}">{{ app()->environment() }}</span></dd>
                     </div>
-                    <div class="flex items-center justify-between gap-3">
-                        <dt class="text-slate-400">Repository Git</dt>
-                        <dd>
+                    <div class="flex items-start justify-between gap-3">
+                        <dt class="shrink-0 text-slate-400">Repository Git</dt>
+                        <dd class="text-right">
                             @if ($isGitRepository)
                                 <span class="badge bg-emerald-50 text-emerald-700"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>Aktif</span>
+                                @if ($detectedRepo)
+                                    <span class="mt-1 block break-all font-mono text-[10px] text-slate-500">{{ $detectedRepo }}</span>
+                                @endif
                             @else
                                 <span class="badge bg-red-50 text-red-700"><span class="h-1.5 w-1.5 rounded-full bg-red-500"></span>Tidak terdeteksi</span>
                             @endif
                         </dd>
                     </div>
+                    @if ($detectedBranch)
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-slate-400">Branch aktif</dt>
+                            <dd class="font-mono text-[11px] font-bold text-slate-700">{{ $detectedBranch }}</dd>
+                        </div>
+                    @endif
+                    @if ($lastCommit)
+                        <div class="flex items-start justify-between gap-3">
+                            <dt class="shrink-0 text-slate-400">Commit terakhir</dt>
+                            <dd class="text-right">
+                                <span class="font-mono text-[11px] font-bold text-slate-700">{{ $lastCommit['hash'] }}</span>
+                                <span class="mt-0.5 block max-w-[11rem] truncate text-[10px] text-slate-400" title="{{ $lastCommit['subject'] }}">{{ $lastCommit['subject'] }} · {{ $lastCommit['date'] }}</span>
+                            </dd>
+                        </div>
+                    @endif
                     <div class="flex items-center justify-between gap-3">
                         <dt class="text-slate-400">Zona waktu</dt>
                         <dd class="text-right font-bold text-slate-700">{{ config('app.timezone') }}</dd>

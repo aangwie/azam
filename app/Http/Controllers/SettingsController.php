@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Setting;
+use App\Support\GitRepository;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -17,11 +18,18 @@ class SettingsController extends Controller
      */
     public function index(): View
     {
+        $detectedRepo = GitRepository::ownerRepo();
+        $detectedBranch = GitRepository::branch();
+
         return view('settings.index', [
             'hasToken' => filled(Setting::get('github_token')),
-            'repo' => (string) Setting::get('github_repo', ''),
-            'branch' => (string) Setting::get('github_branch', 'main'),
-            'isGitRepository' => is_dir(base_path('.git')),
+            'repo' => (string) (Setting::get('github_repo') ?: $detectedRepo ?: ''),
+            'branch' => (string) (Setting::get('github_branch') ?: $detectedBranch ?: 'main'),
+            'detectedRepo' => $detectedRepo,
+            'detectedBranch' => $detectedBranch,
+            'remoteUrl' => GitRepository::remoteUrl(),
+            'lastCommit' => GitRepository::lastCommit(),
+            'isGitRepository' => GitRepository::isRepository(),
         ]);
     }
 
@@ -48,8 +56,13 @@ class SettingsController extends Controller
             Setting::put('github_token', $validated['github_token'], true);
         }
 
-        Setting::put('github_repo', trim((string) ($validated['github_repo'] ?? '')));
-        Setting::put('github_branch', filled($validated['github_branch'] ?? null) ? $validated['github_branch'] : 'main');
+        // Repository dan branch otomatis mengikuti remote Git lokal jika
+        // admin mengosongkan kolomnya, sehingga cukup mengisi token saja.
+        $repo = trim((string) ($validated['github_repo'] ?? '')) ?: GitRepository::ownerRepo();
+        $branch = trim((string) ($validated['github_branch'] ?? '')) ?: GitRepository::branch() ?: 'main';
+
+        Setting::put('github_repo', (string) $repo);
+        Setting::put('github_branch', $branch);
 
         return back()->with('success', 'Pengaturan update GitHub berhasil disimpan.');
     }
@@ -60,14 +73,30 @@ class SettingsController extends Controller
     public function updateApplication(): RedirectResponse
     {
         $token = (string) Setting::get('github_token', '');
-        $repo = (string) Setting::get('github_repo', '');
-        $branch = (string) Setting::get('github_branch', 'main');
+        $repo = (string) (Setting::get('github_repo') ?: GitRepository::ownerRepo() ?: '');
+        $branch = (string) (Setting::get('github_branch') ?: GitRepository::branch() ?: 'main');
 
-        if (blank($token) || blank($repo)) {
+        if (! GitRepository::isRepository()) {
             return back()->with('tool_result', [
                 'status' => 'error',
                 'title' => 'Update aplikasi belum bisa dijalankan',
-                'output' => 'Lengkapi token GitHub dan repository terlebih dahulu pada form di atas, lalu simpan.',
+                'output' => 'Folder aplikasi ini belum berupa repository Git. Deploy aplikasi dengan perintah git clone dari GitHub terlebih dahulu.',
+            ]);
+        }
+
+        if (blank($token)) {
+            return back()->with('tool_result', [
+                'status' => 'error',
+                'title' => 'Update aplikasi belum bisa dijalankan',
+                'output' => 'Simpan Personal Access Token GitHub terlebih dahulu pada form di atas.',
+            ]);
+        }
+
+        if (blank($repo)) {
+            return back()->with('tool_result', [
+                'status' => 'error',
+                'title' => 'Update aplikasi belum bisa dijalankan',
+                'output' => 'Repository GitHub tidak terdeteksi otomatis. Isi kolom repository dengan format pemilik/repository, lalu simpan.',
             ]);
         }
 
@@ -75,7 +104,7 @@ class SettingsController extends Controller
 
         try {
             $process = new Process(
-                ['git', 'pull', '--no-edit', $repositoryUrl, $branch],
+                ['git', 'pull', '--ff-only', '--no-edit', $repositoryUrl, $branch],
                 base_path(),
                 ['GIT_TERMINAL_PROMPT' => '0']
             );
@@ -104,7 +133,7 @@ class SettingsController extends Controller
             return back()->with('tool_result', [
                 'status' => 'error',
                 'title' => 'Update aplikasi gagal',
-                'output' => 'Terjadi kesalahan: '.$e->getMessage(),
+                'output' => 'Terjadi kesalahan: '.str_replace($token, '***', $e->getMessage()),
             ]);
         }
     }

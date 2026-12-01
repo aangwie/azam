@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\GitRepository;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -98,5 +99,42 @@ class SettingsTest extends TestCase
             ->post(route('settings.update'))
             ->assertOk()
             ->assertSee('Update aplikasi belum bisa dijalankan');
+    }
+
+    public function test_settings_page_shows_the_repository_detected_from_git(): void
+    {
+        $repo = GitRepository::ownerRepo();
+
+        if ($repo === null) {
+            $this->markTestSkipped('Lingkungan pengujian bukan repository Git dengan remote GitHub.');
+        }
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('settings.index'))
+            ->assertOk()
+            ->assertSee('Repository terdeteksi otomatis')
+            ->assertSee($repo);
+    }
+
+    public function test_repository_can_be_left_blank_when_git_remote_is_available(): void
+    {
+        $repo = GitRepository::ownerRepo();
+
+        if ($repo === null) {
+            $this->markTestSkipped('Lingkungan pengujian bukan repository Git dengan remote GitHub.');
+        }
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post(route('settings.save'), [
+                'github_token' => 'github_pat_'.str_repeat('b', 30),
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame($repo, Setting::get('github_repo'));
     }
 }
