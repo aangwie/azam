@@ -17,6 +17,8 @@ class TransactionController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        $user = $request->user();
+
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'jenis' => ['nullable', Rule::in([Transaction::JENIS_DEBET, Transaction::JENIS_KREDIT])],
@@ -27,6 +29,7 @@ class TransactionController extends Controller
         ]);
 
         $query = Transaction::query()
+            ->where('user_id', $user->id)
             ->with('user')
             ->orderByDesc('tanggal')
             ->orderByDesc('id');
@@ -97,6 +100,10 @@ class TransactionController extends Controller
      */
     public function update(TransactionRequest $request, Transaction $transaction): JsonResponse
     {
+        if ((int) $transaction->user_id !== (int) $request->user()->id) {
+            return response()->json(['message' => 'Anda tidak berhak mengubah transaksi ini.'], 403);
+        }
+
         $transaction->update($request->validated());
 
         return response()->json([
@@ -108,8 +115,12 @@ class TransactionController extends Controller
     /**
      * Remove a transaction.
      */
-    public function destroy(Transaction $transaction): JsonResponse
+    public function destroy(Request $request, Transaction $transaction): JsonResponse
     {
+        if ((int) $transaction->user_id !== (int) $request->user()->id) {
+            return response()->json(['message' => 'Anda tidak berhak menghapus transaksi ini.'], 403);
+        }
+
         $transaction->delete();
 
         return response()->json(['message' => 'Transaksi berhasil dihapus.']);

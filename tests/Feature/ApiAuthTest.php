@@ -82,7 +82,7 @@ class ApiAuthTest extends TestCase
         ]);
     }
 
-    public function test_google_login_rejects_an_email_outside_the_allowlist(): void
+    public function test_google_login_allows_every_email_even_when_an_allowlist_exists(): void
     {
         config([
             'services.google.client_id' => 'test-client-id.apps.googleusercontent.com',
@@ -94,9 +94,14 @@ class ApiAuthTest extends TestCase
         ]);
 
         $this->postJson('/api/v1/auth/google', ['id_token' => 'valid-id-token'])
-            ->assertForbidden();
+            ->assertOk()
+            ->assertJsonPath('data.user.email', 'pengguna@gmail.com')
+            ->assertJsonPath('data.user.role', User::ROLE_USER);
 
-        $this->assertDatabaseMissing('users', ['email' => 'pengguna@gmail.com']);
+        $this->assertDatabaseHas('users', [
+            'email' => 'pengguna@gmail.com',
+            'role' => User::ROLE_USER,
+        ]);
     }
 
     public function test_google_login_rejects_a_token_for_another_client(): void

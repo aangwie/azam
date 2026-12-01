@@ -24,7 +24,8 @@ class GoogleAccountService
     /**
      * Find, link, or create a user for the given Google profile.
      *
-     * Returns null when the Google account is not allowed to sign in.
+     * Semua akun Google diizinkan masuk (tidak ada pembatasan email).
+     * Akun baru otomatis dibuatkan dengan peran "user".
      */
     public function resolve(string $googleId, string $email, ?string $name = null, ?string $avatar = null): ?User
     {
@@ -34,18 +35,6 @@ class GoogleAccountService
             ->where('google_id', $googleId)
             ->orWhere('email', $email)
             ->first();
-
-        $allowedEmails = $this->allowedEmails();
-
-        // Jika daftar email diizinkan kosong, Google hanya boleh dipakai untuk
-        // menautkan akun yang sudah terdaftar (mencegah pendaftaran bebas).
-        $allowed = $allowedEmails === []
-            ? $user !== null
-            : in_array($email, $allowedEmails, true);
-
-        if (! $allowed) {
-            return null;
-        }
 
         if ($user) {
             $user->fill([
@@ -78,6 +67,7 @@ class GoogleAccountService
             'avatar' => $avatar,
             'password' => Str::random(32),
             'email_verified_at' => now(),
+            'role' => User::ROLE_USER,
         ]);
     }
 

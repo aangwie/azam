@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\TransactionRequest;
 use App\Models\Transaction;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class TransactionController extends Controller
@@ -12,9 +13,12 @@ class TransactionController extends Controller
     /**
      * Display the transaction form and listing.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
+        $userId = $request->user()->id;
+
         $transactions = Transaction::query()
+            ->where('user_id', $userId)
             ->orderByDesc('tanggal')
             ->orderByDesc('id')
             ->get();
@@ -48,6 +52,10 @@ class TransactionController extends Controller
      */
     public function update(TransactionRequest $request, Transaction $transaction): RedirectResponse
     {
+        if ((int) $transaction->user_id !== (int) $request->user()->id) {
+            abort(403, 'Anda tidak berhak mengubah transaksi ini.');
+        }
+
         $transaction->update($request->validated());
 
         return back()->with('success', 'Transaksi berhasil diperbarui.');
@@ -56,8 +64,12 @@ class TransactionController extends Controller
     /**
      * Remove a transaction.
      */
-    public function destroy(Transaction $transaction): RedirectResponse
+    public function destroy(Request $request, Transaction $transaction): RedirectResponse
     {
+        if ((int) $transaction->user_id !== (int) $request->user()->id) {
+            abort(403, 'Anda tidak berhak menghapus transaksi ini.');
+        }
+
         $transaction->delete();
 
         return back()->with('success', 'Transaksi berhasil dihapus.');

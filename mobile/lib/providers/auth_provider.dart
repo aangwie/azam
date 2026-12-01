@@ -1,27 +1,36 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 
 import '../core/api_client.dart';
 import '../core/app_config.dart';
 import '../models/app_user.dart';
+import '../services/deep_link_service.dart';
 import '../services/token_store.dart';
 
 class AuthProvider extends ChangeNotifier {
-  AuthProvider({required ApiClient api, required TokenStore store})
-      : _api = api,
-        _store = store;
+  AuthProvider({
+    required ApiClient api,
+    required TokenStore store,
+    required DeepLinkService deepLinks,
+  })  : _api = api,
+        _store = store,
+        _deepLinks = deepLinks;
 
   final ApiClient _api;
   final TokenStore _store;
+  final DeepLinkService _deepLinks;
+
+  /// How long the app waits for the browser to come back after a Google login.
+  static const Duration _googleHandoffTimeout = Duration(minutes: 2);
 
   bool _initialized = false;
   bool _busy = false;
-  bool _googleInitialized = false;
   String? _error;
   String? _token;
   AppUser? _user;
+  Completer<String?>? _googleCompleter;
+  StreamSubscription<String>? _deepLinkSubscription;
 
   bool get initialized => _initialized;
 
@@ -37,6 +46,15 @@ class AuthProvider extends ChangeNotifier {
 
   /// Restores the previous session, if any, and refreshes the profile.
   Future<void> bootstrap() async {
+    _deepLinks.listen();
+    _deepLinkSubscription ??= _deepLinks.links.listen(_handleDeepLink);
+
+    final initialLink = await _deepLinks.getInitialLink();
+
+    if (initialLink != null) {
+      _handleDeepLink(initialLink);
+    }
+
     final token = await _store.readToken();
 
     if (token == null || token.isEmpty) {
@@ -72,7 +90,7 @@ class AuthProvider extends ChangeNotifier {
         body: <String, dynamic>{
           'username': username.trim(),
           'password': password,
-          'device_name': 'Azam Tabungan Android',
+          'device_name': AppConfig.deviceName,
         },
       );
 
@@ -84,49 +102,50 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Starts the Google login in the device browser.
+  ///
+  /// The Laravel backend handles the OAuth exchange (the same flow used by the
+  /// web app) and returns to `azam://auth/callback` with a single-use code,
+  /// which is then exchanged for a Sanctum API token.
   Future<void> loginWithGoogle() async {
+    if (_googleCompleter != null) {
+      return;
+    }
+
     _setBusy(true);
 
+    final completer = Completer<String?>();
+    _googleCompleter = completer;
+
     try {
-      final googleSignIn = GoogleSignIn.instance;
-
-      if (!_googleInitialized) {
-        await googleSignIn.initialize(
-          serverClientId: AppConfig.googleWebClientId,
-        );
-        _googleInitialized = true;
-      }
-
-      final account = await googleSignIn.authenticate();
-      final idToken = account.authentication.idToken;
-
-      if (idToken == null || idToken.isEmpty) {
-        throw const GoogleSignInException(
-          code: GoogleSignInExceptionCode.unknownError,
-          description: 'Google tidak mengirimkan ID token.',
-        );
-      }
-
-      final response = await _api.post(
-        '/auth/google',
-        body: <String, dynamic>{
-          'id_token': idToken,
-          'device_name': 'Azam Tabungan Android',
-        },
+      final opened = await _deepLinks.openUrl(
+        AppConfig.googleAuthUri().toString(),
       );
 
-      await _applyLogin(response);
-    } on GoogleSignInException catch (e) {
-      if (e.code != GoogleSignInExceptionCode.canceled) {
-        _error = e.code == GoogleSignInExceptionCode.clientConfigurationError
-            ? 'Login Google belum dikonfigurasi dengan benar pada aplikasi.'
-            : (e.description ?? 'Gagal masuk dengan Google.');
+      if (!opened) {
+        _error =
+            'Tidak dapat membuka browser untuk login Google. Pastikan ada aplikasi browser di perangkat ini.';
+        return;
       }
+
+      final code = await completer.future.timeout(
+        _googleHandoffTimeout,
+        onTimeout: () => null,
+      );
+
+      if (code == null) {
+        _error ??=
+            'Login Google belum selesai. Silakan ulangi dan selesaikan proses di browser.';
+        return;
+      }
+
+      await _exchangeCode(code);
     } on ApiException catch (e) {
       _error = e.message;
     } catch (_) {
       _error = 'Gagal masuk dengan Google. Silakan coba lagi.';
     } finally {
+      _googleCompleter = null;
       _setBusy(false);
     }
   }
@@ -160,6 +179,72 @@ class AuthProvider extends ChangeNotifier {
 
     _error = null;
     notifyListeners();
+  }
+
+  /// Handles a link received from the native side.
+  void _handleDeepLink(String link) {
+    final uri = Uri.tryParse(link);
+
+    if (uri == null) {
+      return;
+    }
+
+    final code = uri.queryParameters['code'];
+    final error = uri.queryParameters['error'];
+    final completer = _googleCompleter;
+
+    if (error != null && error.isNotEmpty) {
+      if (completer != null && !completer.isCompleted) {
+        _error = error;
+        completer.complete(null);
+      } else {
+        _error = error;
+        notifyListeners();
+      }
+
+      return;
+    }
+
+    if (code == null || code.isEmpty) {
+      return;
+    }
+
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(code);
+      return;
+    }
+
+    // The app was restarted by the deep link: finish the login immediately.
+    unawaited(_exchangeCode(code));
+  }
+
+  /// Exchanges a single-use handoff code for an API token.
+  Future<void> _exchangeCode(String code) async {
+    final wasBusy = _busy;
+
+    if (!wasBusy) {
+      _setBusy(true);
+    }
+
+    try {
+      final response = await _api.post(
+        '/auth/google/exchange',
+        body: <String, dynamic>{
+          'code': code,
+          'device_name': AppConfig.deviceName,
+        },
+      );
+
+      await _applyLogin(response);
+    } on ApiException catch (e) {
+      _error = e.message;
+    } catch (_) {
+      _error = 'Gagal menyelesaikan login Google. Silakan coba lagi.';
+    } finally {
+      if (!wasBusy) {
+        _setBusy(false);
+      }
+    }
   }
 
   Future<void> _applyLogin(Map<String, dynamic> response) async {
@@ -222,5 +307,13 @@ class AuthProvider extends ChangeNotifier {
       _error = null;
     }
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _deepLinkSubscription?.cancel();
+    _deepLinkSubscription = null;
+    _googleCompleter = null;
+    super.dispose();
   }
 }

@@ -6,6 +6,7 @@ class AppUser {
     required this.email,
     this.avatar,
     this.googleConnected = false,
+    this.role = 'user',
   });
 
   final int id;
@@ -14,6 +15,11 @@ class AppUser {
   final String email;
   final String? avatar;
   final bool googleConnected;
+  final String role;
+
+  bool get isAdmin => role == 'admin';
+
+  String get roleLabel => isAdmin ? 'Admin' : 'User';
 
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty);
@@ -36,6 +42,9 @@ class AppUser {
       email: json['email'] as String? ?? '',
       avatar: json['avatar'] as String?,
       googleConnected: json['google_connected'] == true,
+      role: (json['role'] as String?)?.isNotEmpty == true
+          ? json['role'] as String
+          : 'user',
     );
   }
 
@@ -47,6 +56,7 @@ class AppUser {
       'email': email,
       'avatar': avatar,
       'google_connected': googleConnected,
+      'role': role,
     };
   }
 }

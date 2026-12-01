@@ -22,9 +22,10 @@ class ApiTransactionTest extends TestCase
 
     public function test_dashboard_returns_last_transactions_and_balance(): void
     {
-        $this->actingAsUser();
+        $user = $this->actingAsUser();
 
         Transaction::query()->create([
+            'user_id' => $user->id,
             'tanggal' => '2026-11-01',
             'jenis' => Transaction::JENIS_DEBET,
             'nominal' => 500000,
@@ -32,6 +33,7 @@ class ApiTransactionTest extends TestCase
         ]);
 
         Transaction::query()->create([
+            'user_id' => $user->id,
             'tanggal' => '2026-11-03',
             'jenis' => Transaction::JENIS_DEBET,
             'nominal' => 250000,
@@ -39,6 +41,7 @@ class ApiTransactionTest extends TestCase
         ]);
 
         Transaction::query()->create([
+            'user_id' => $user->id,
             'tanggal' => '2026-11-04',
             'jenis' => Transaction::JENIS_KREDIT,
             'nominal' => 100000,
@@ -56,12 +59,47 @@ class ApiTransactionTest extends TestCase
             ->assertJsonCount(3, 'data.recent_transactions');
     }
 
+    public function test_dashboard_only_returns_the_authenticated_users_data(): void
+    {
+        $user = $this->actingAsUser();
+        $other = User::factory()->create();
+
+        Transaction::query()->create([
+            'user_id' => $user->id,
+            'tanggal' => '2026-11-01',
+            'jenis' => Transaction::JENIS_DEBET,
+            'nominal' => 100000,
+            'keterangan' => 'Milik sendiri',
+        ]);
+
+        Transaction::query()->create([
+            'user_id' => $other->id,
+            'tanggal' => '2026-11-02',
+            'jenis' => Transaction::JENIS_DEBET,
+            'nominal' => 900000,
+            'keterangan' => 'Milik orang lain',
+        ]);
+
+        $this->getJson('/api/v1/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.total_masuk', 100000)
+            ->assertJsonPath('data.saldo', 100000)
+            ->assertJsonCount(1, 'data.recent_transactions');
+
+        $this->getJson('/api/v1/transactions')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.keterangan', 'Milik sendiri')
+            ->assertJsonPath('meta.total', 1);
+    }
+
     public function test_transactions_are_paginated_with_summary(): void
     {
-        $this->actingAsUser();
+        $user = $this->actingAsUser();
 
         foreach (range(1, 30) as $index) {
             Transaction::query()->create([
+                'user_id' => $user->id,
                 'tanggal' => '2026-11-'.str_pad((string) (($index % 28) + 1), 2, '0', STR_PAD_LEFT),
                 'jenis' => $index % 2 === 0 ? Transaction::JENIS_DEBET : Transaction::JENIS_KREDIT,
                 'nominal' => 10000,
@@ -82,9 +120,10 @@ class ApiTransactionTest extends TestCase
 
     public function test_transactions_can_be_filtered_by_type_and_search(): void
     {
-        $this->actingAsUser();
+        $user = $this->actingAsUser();
 
         Transaction::query()->create([
+            'user_id' => $user->id,
             'tanggal' => '2026-11-01',
             'jenis' => Transaction::JENIS_DEBET,
             'nominal' => 150000,
@@ -92,6 +131,7 @@ class ApiTransactionTest extends TestCase
         ]);
 
         Transaction::query()->create([
+            'user_id' => $user->id,
             'tanggal' => '2026-11-02',
             'jenis' => Transaction::JENIS_KREDIT,
             'nominal' => 50000,
@@ -152,5 +192,33 @@ class ApiTransactionTest extends TestCase
             'keterangan' => str_repeat('a', 501),
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['tanggal', 'jenis', 'nominal', 'keterangan']);
+    }
+
+    public function test_user_cannot_modify_another_users_transaction(): void
+    {
+        $this->actingAsUser();
+        $other = User::factory()->create();
+
+        $transaction = Transaction::query()->create([
+            'user_id' => $other->id,
+            'tanggal' => '2026-11-01',
+            'jenis' => Transaction::JENIS_DEBET,
+            'nominal' => 50000,
+            'keterangan' => 'Milik orang lain',
+        ]);
+
+        $this->putJson('/api/v1/transactions/'.$transaction->id, [
+            'tanggal' => '2026-11-02',
+            'jenis' => 'kredit',
+            'nominal' => 10000,
+            'keterangan' => 'Diubah',
+        ])->assertForbidden();
+
+        $this->deleteJson('/api/v1/transactions/'.$transaction->id)->assertForbidden();
+
+        $this->assertDatabaseHas('transactions', [
+            'id' => $transaction->id,
+            'keterangan' => 'Milik orang lain',
+        ]);
     }
 }

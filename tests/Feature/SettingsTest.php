@@ -15,7 +15,7 @@ class SettingsTest extends TestCase
 
     public function test_settings_page_can_be_rendered(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->get('/pengaturan')
@@ -27,7 +27,7 @@ class SettingsTest extends TestCase
 
     public function test_github_token_is_stored_encrypted(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
         $token = 'github_pat_'.str_repeat('a', 30);
 
         $this->actingAs($user)
@@ -49,7 +49,7 @@ class SettingsTest extends TestCase
 
     public function test_github_token_must_use_the_expected_format(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->post(route('settings.save'), [
@@ -61,7 +61,7 @@ class SettingsTest extends TestCase
 
     public function test_update_fails_gracefully_without_configuration(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->post(route('settings.update'))
@@ -71,7 +71,7 @@ class SettingsTest extends TestCase
 
     public function test_cache_can_be_cleared(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->post(route('settings.clear-cache'))
@@ -81,7 +81,7 @@ class SettingsTest extends TestCase
 
     public function test_database_migration_can_be_run(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->post(route('settings.migrate'))
@@ -91,7 +91,7 @@ class SettingsTest extends TestCase
 
     public function test_tool_result_is_displayed_after_a_failed_update(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->from(route('settings.index'))
@@ -109,7 +109,7 @@ class SettingsTest extends TestCase
             $this->markTestSkipped('Lingkungan pengujian bukan repository Git dengan remote GitHub.');
         }
 
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->get(route('settings.index'))
@@ -126,7 +126,7 @@ class SettingsTest extends TestCase
             $this->markTestSkipped('Lingkungan pengujian bukan repository Git dengan remote GitHub.');
         }
 
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->post(route('settings.save'), [

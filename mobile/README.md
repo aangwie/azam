@@ -15,8 +15,9 @@ tidak menyimpan data transaksi secara lokal; yang disimpan hanya token akses
 - **Dashboard**: saldo, total masuk, total keluar, nominal terakhir, dan
   transaksi terbaru.
 - **Pencatatan**: tambah, ubah, dan hapus transaksi dengan pencarian, filter
-  jenis, serta pagination.
-- **Pengaturan**: profil, info koneksi server, dan logout.
+  jenis, serta pagination. Setiap akun hanya melihat catatannya sendiri.
+- **Pengaturan**: profil (termasuk peran admin/user), info koneksi server, dan
+  logout.
 - Tema **shadcn_ui** dengan aksen **merah, putih, dan oranye**.
 
 ## Teknologi
@@ -24,7 +25,8 @@ tidak menyimpan data transaksi secara lokal; yang disimpan hanya token akses
 - Flutter 3.50 / Dart 3.14
 - `shadcn_ui` untuk komponen antarmuka
 - `provider` untuk manajemen state
-- `google_sign_in` 7.x (Credential Manager, `serverClientId`)
+- Login Google lewat browser (OAuth server) + deep link `azam://` melalui
+  method channel native (tanpa plugin tambahan)
 - `flutter_secure_storage` untuk token
 - `http` + `intl`
 
@@ -43,32 +45,35 @@ Contoh:
 flutter run --dart-define=API_BASE_URL=https://azam.billnesia.com/api/v1
 ```
 
-## Menyiapkan Login Google di Android
+## Login Google di Android
 
-Login Google di Android memerlukan **OAuth client bertipe Android** di Google
-Cloud Console, selain OAuth client Web yang sudah dipakai versi web.
+Aplikasi memakai **alur OAuth yang sama dengan versi web**, sehingga tidak perlu
+OAuth client tambahan atau `google-services.json`:
 
-1. Ambil **SHA-1** fingerprint sertifikat aplikasi:
+1. Aplikasi membuka `https://azam.billnesia.com/auth/google?mobile=android` di
+   browser perangkat (Custom Tab).
+2. Pengguna memilih akun Google. Server memproses callback
+   `/auth/google/callback` seperti login web biasa.
+3. Server membuat **kode sekali pakai** (berlaku 5 menit) lalu mengarahkan
+   browser ke deep link `azam://auth/callback?code=...`.
+4. Aplikasi menukar kode tersebut ke `POST /api/v1/auth/google/exchange` dan
+   menerima token Sanctum.
 
-   ```bash
-   cd android
-   ./gradlew signingReport
-   ```
+Karena itu, syaratnya hanya konfigurasi Google yang **sudah dipakai versi web**:
 
-   Untuk build debug gunakan SHA-1 dari keystore `debug`. Untuk Play Store
-   gunakan SHA-1 dari App Signing di Play Console.
+- `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` terisi di `.env` server.
+- `GOOGLE_REDIRECT_URI` = `https://azam.billnesia.com/auth/google/callback`
+  dan URI tersebut terdaftar di **Authorized redirect URIs** pada OAuth client
+  bertipe *Web application*.
+- Semua akun Google diizinkan masuk; akun baru otomatis dibuat dengan peran
+  **user**.
 
-2. Buka [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials)
-   pada project yang sama dengan client Web.
-3. Buat **OAuth 2.0 Client ID** bertipe **Android**:
-   - **Package name**: `com.billnesia.azam`
-   - **SHA-1**: fingerprint dari langkah 1
-4. Tidak perlu `google-services.json`; `google_sign_in` 7.x memakai Credential
-   Manager dan `serverClientId`.
-5. Pastikan `GOOGLE_WEB_CLIENT_ID` aplikasi **sama persis** dengan
-   `GOOGLE_CLIENT_ID` di `.env` server, karena server memverifikasi `aud` token.
-6. Pastikan email Google pengguna ada di `GOOGLE_ALLOWED_EMAILS` server (atau
-   akun sudah terdaftar). Jika tidak, server menolak dengan status 403.
+> Jika browser sudah memiliki sesi login web, aplikasi langsung menerima kode
+> tanpa memilih akun lagi.
+
+Deep link `azam://auth/callback` didaftarkan pada `AndroidManifest.xml` dan
+ditangani oleh `MainActivity.kt` melalui method channel `azam/deeplink`.
+
 
 ## Unduhan APK
 
@@ -77,9 +82,9 @@ Pilih sesuai arsitektur perangkat:
 
 | Arsitektur | APK | Ukuran | Perangkat |
 | --- | --- | --- | --- |
-| **v7** / armeabi-v7a | `azam-tabungan-1.0.0-armeabi-v7a.apk` | 17,8 MB | HP Android 32-bit (keluaran lama) |
-| **v8** / arm64-v8a | `azam-tabungan-1.0.0-arm64-v8a.apk` | 19,9 MB | Sebagian besar HP Android modern |
-| **x86_64** | `azam-tabungan-1.0.0-x86_64.apk` | 21,1 MB | Emulator Android (Google APIs / Play) |
+| **v7** / armeabi-v7a | `azam-tabungan-1.0.0-armeabi-v7a.apk` | 17,2 MB | HP Android 32-bit (keluaran lama) |
+| **v8** / arm64-v8a | `azam-tabungan-1.0.0-arm64-v8a.apk` | 19,3 MB | Sebagian besar HP Android modern |
+| **x86_64** | `azam-tabungan-1.0.0-x86_64.apk` | 20,5 MB | Emulator Android (Google APIs / Play) |
 
 > Flutter tidak lagi mendukung **x86 32-bit**, sehingga padanan terdekatnya
 > adalah **x86_64**. Pakai APK ini hanya untuk emulator.
@@ -91,13 +96,9 @@ sha256sum -c SHA256SUMS.txt
 ```
 
 > **Catatan:** APK di folder ini ditandatangani dengan **keystore debug**
-> sehingga cocok untuk pengujian dan pemasangan langsung. Sertifikat debug:
->
-> - SHA-1: `A3:37:25:F2:56:81:A1:4F:08:FC:66:20:1A:FE:32:CB:1F:C4:C0:DB`
->
-> Gunakan SHA-1 tersebut saat membuat OAuth client Android di Google Cloud
-> Console. Untuk publikasi Play Store, buat keystore rilis sendiri dan atur
-> `signingConfig` di `android/app/build.gradle.kts`.
+> sehingga cocok untuk pengujian dan pemasangan langsung. Untuk publikasi Play
+> Store, buat keystore rilis sendiri dan atur `signingConfig` di
+> `android/app/build.gradle.kts`.
 
 ## Menjalankan & Membangun
 

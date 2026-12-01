@@ -24,6 +24,8 @@ class UserResource extends JsonResource
             'username' => $this->username,
             'email' => $this->email,
             'avatar' => $this->avatar,
+            'role' => $this->role ?? User::ROLE_USER,
+            'is_admin' => $this->isAdmin(),
             'google_connected' => filled($this->google_id),
             'created_at' => $this->created_at?->toIso8601String(),
         ];

@@ -9,6 +9,7 @@ import 'providers/finance_provider.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'screens/splash_screen.dart';
+import 'services/deep_link_service.dart';
 import 'services/token_store.dart';
 import 'theme/app_theme.dart';
 
@@ -23,13 +24,15 @@ class _AzamAppState extends State<AzamApp> {
   late final ApiClient _api;
   late final AuthProvider _auth;
   late final FinanceProvider _finance;
+  late final DeepLinkService _deepLinks;
 
   @override
   void initState() {
     super.initState();
 
     _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
-    _auth = AuthProvider(api: _api, store: TokenStore());
+    _deepLinks = DeepLinkService();
+    _auth = AuthProvider(api: _api, store: TokenStore(), deepLinks: _deepLinks);
     _finance = FinanceProvider(api: _api);
 
     _api.onUnauthorized = _auth.handleUnauthorized;
@@ -40,6 +43,7 @@ class _AzamAppState extends State<AzamApp> {
   void dispose() {
     _finance.dispose();
     _auth.dispose();
+    _deepLinks.dispose();
     _api.close();
     super.dispose();
   }

@@ -5,15 +5,18 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TransactionController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
-
-    Route::get('/auth/google', [GoogleController::class, 'redirect'])->name('auth.google');
-    Route::get('/auth/google/callback', [GoogleController::class, 'callback'])->name('auth.google.callback');
 });
+
+// Rute Google berada di luar grup "guest" agar login dari aplikasi Android tetap
+// berjalan walaupun browser sudah memiliki sesi login versi web.
+Route::get('/auth/google', [GoogleController::class, 'redirect'])->name('auth.google');
+Route::get('/auth/google/callback', [GoogleController::class, 'callback'])->name('auth.google.callback');
 
 Route::middleware('auth')->group(function () {
     Route::get('/', fn () => redirect()->route('dashboard'));
@@ -25,11 +28,18 @@ Route::middleware('auth')->group(function () {
     Route::put('/pencatatan/{transaction}', [TransactionController::class, 'update'])->name('transactions.update');
     Route::delete('/pencatatan/{transaction}', [TransactionController::class, 'destroy'])->name('transactions.destroy');
 
-    Route::get('/pengaturan', [SettingsController::class, 'index'])->name('settings.index');
-    Route::post('/pengaturan/github', [SettingsController::class, 'save'])->name('settings.save');
-    Route::post('/pengaturan/update', [SettingsController::class, 'updateApplication'])->name('settings.update');
-    Route::post('/pengaturan/migrate', [SettingsController::class, 'migrate'])->name('settings.migrate');
-    Route::post('/pengaturan/clear-cache', [SettingsController::class, 'clearCache'])->name('settings.clear-cache');
+    Route::middleware('admin')->group(function () {
+        Route::get('/pengaturan', [SettingsController::class, 'index'])->name('settings.index');
+        Route::post('/pengaturan/github', [SettingsController::class, 'save'])->name('settings.save');
+        Route::post('/pengaturan/update', [SettingsController::class, 'updateApplication'])->name('settings.update');
+        Route::post('/pengaturan/migrate', [SettingsController::class, 'migrate'])->name('settings.migrate');
+        Route::post('/pengaturan/clear-cache', [SettingsController::class, 'clearCache'])->name('settings.clear-cache');
+
+        Route::get('/pengguna', [UserController::class, 'index'])->name('users.index');
+        Route::post('/pengguna', [UserController::class, 'store'])->name('users.store');
+        Route::put('/pengguna/{user}', [UserController::class, 'update'])->name('users.update');
+        Route::delete('/pengguna/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+    });
 
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 });

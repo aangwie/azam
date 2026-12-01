@@ -22,18 +22,73 @@ class GoogleAuthTest extends TestCase
         ]);
     }
 
-    public function test_new_google_accounts_are_rejected_when_allowlist_is_empty(): void
+    public function test_all_google_accounts_are_allowed_and_created_as_user(): void
     {
         config(['services.google.allowed_emails' => []]);
 
         Socialite::shouldReceive('driver->user')->andReturn($this->fakeGoogleUser('baru@example.com'));
 
         $this->get(route('auth.google.callback'))
-            ->assertRedirect(route('login'))
-            ->assertSessionHas('error');
+            ->assertRedirect(route('dashboard'));
 
-        $this->assertGuest();
-        $this->assertDatabaseMissing('users', ['email' => 'baru@example.com']);
+        $this->assertAuthenticated();
+        $this->assertDatabaseHas('users', [
+            'email' => 'baru@example.com',
+            'google_id' => 'google-123',
+            'role' => User::ROLE_USER,
+        ]);
+    }
+
+    public function test_google_accounts_outside_the_allowlist_are_still_allowed(): void
+    {
+        config(['services.google.allowed_emails' => ['lain@example.com']]);
+
+        Socialite::shouldReceive('driver->user')->andReturn($this->fakeGoogleUser('bebas@example.com'));
+
+        $this->get(route('auth.google.callback'))
+            ->assertRedirect(route('dashboard'));
+
+        $this->assertAuthenticated();
+        $this->assertDatabaseHas('users', [
+            'email' => 'bebas@example.com',
+            'role' => User::ROLE_USER,
+        ]);
+    }
+
+    public function test_android_login_receives_a_handoff_code_instead_of_a_session(): void
+    {
+        config(['services.google.allowed_emails' => []]);
+
+        Socialite::shouldReceive('driver->user')->andReturn($this->fakeGoogleUser('android@example.com'));
+
+        $response = $this->get(route('auth.google.callback', [
+            'mobile' => 'android',
+            'device' => 'Pixel 8',
+        ]));
+
+        $response->assertOk();
+        $response->assertViewIs('auth.bridge');
+
+        $deepLink = $response->viewData('deepLink');
+
+        $this->assertStringStartsWith('azam://auth/callback?', $deepLink);
+        $this->assertStringContainsString('code=', $deepLink);
+    }
+
+    public function test_already_signed_in_browser_skips_google_for_android(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'sudah@example.com',
+            'role' => User::ROLE_USER,
+        ]);
+
+        $this->actingAs($user);
+
+        $response = $this->get(route('auth.google', ['mobile' => 'android']));
+
+        $response->assertOk();
+        $response->assertViewIs('auth.bridge');
+        $this->assertStringContainsString('code=', $response->viewData('deepLink'));
     }
 
     public function test_google_accounts_in_the_allowlist_can_login_and_are_created(): void

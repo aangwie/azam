@@ -20,6 +20,7 @@ class AdminSeeder extends Seeder
                 'email' => 'admin@azam.local',
                 'password' => Hash::make('password'),
                 'email_verified_at' => now(),
+                'role' => User::ROLE_ADMIN,
             ]
         );
     }

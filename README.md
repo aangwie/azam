@@ -6,8 +6,13 @@ Aplikasi pencatatan keuangan tabungan **masuk (debet)** dan **keluar (kredit)** 
 
 - **Login dua metode**
   - Username & password dengan pembatasan percobaan login (rate limit).
-  - Login dengan Google (Laravel Socialite).
-  - Opsional: batasi email Google yang boleh masuk melalui `GOOGLE_ALLOWED_EMAILS`.
+  - Login dengan Google (Laravel Socialite). **Semua akun Google diizinkan**
+    masuk, dan akun baru otomatis berperan sebagai **user**.
+- **Peran pengguna**
+  - `admin` dapat mengelola akun, peran, pengaturan aplikasi, dan melihat
+    seluruh data.
+  - `user` hanya melihat dan mencatat transaksinya sendiri.
+  - Akun hasil login Google selalu berperan `user`.
 - **Dashboard**
   - Card nominal terakhir yang diinput (debet).
   - Card nominal terakhir yang diambil (kredit).
@@ -22,7 +27,14 @@ Aplikasi pencatatan keuangan tabungan **masuk (debet)** dan **keluar (kredit)** 
   - Repository dan branch terdeteksi otomatis dari Git, token disimpan terenkripsi.
   - Tombol migrasi database dan clear cache.
   - Informasi lingkungan aplikasi.
+- **Pengguna** (khusus admin)
+  - Daftar akun beserta peran (admin/user), jumlah transaksi, dan metode login.
+  - Tambah akun baru, ubah nama/email/peran/password, dan hapus akun beserta
+    transaksinya.
+  - Pengaman: admin terakhir tidak dapat diturunkan perannya atau dihapus.
 - **Desain** dengan aksen merah, putih, orange, dan hijau emerald, serta sidebar responsif.
+  Favicon dan ikon aplikasi memakai huruf **A** putih di atas latar gradasi
+  merah–oranye.
 
 ## Aplikasi Android (Flutter)
 
@@ -32,8 +44,10 @@ dengan versi web. Semua data transaksi tetap disimpan di **MySQL pada server**;
 aplikasi Android hanya menyimpan token akses (Sanctum) secara aman.
 
 - Tema `shadcn_ui` dengan aksen **merah, putih, dan oranye**.
-- Login Google (ID token diverifikasi server) atau username & password.
+- Login Google lewat browser (alur OAuth yang sama dengan versi web) atau
+  username & password.
 - Dashboard, pencatatan (tambah/ubah/hapus), pencarian, filter, dan pagination.
+  Setiap akun hanya melihat catatannya sendiri.
 
 ```bash
 cd mobile
@@ -106,13 +120,13 @@ GOOGLE_CLIENT_ID=xxxxx.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=xxxxx
 GOOGLE_REDIRECT_URI="${APP_URL}/auth/google/callback"
 
-# Opsional, pisahkan dengan koma. Kosongkan untuk hanya mengizinkan email yang sudah terdaftar.
-GOOGLE_ALLOWED_EMAILS=email.anda@gmail.com
+# Tidak lagi membatasi login Google; semua akun diizinkan.
+GOOGLE_ALLOWED_EMAILS=
 ```
 
 Lalu jalankan `php artisan config:clear`.
 
-Catatan: jika email Google sama dengan email user yang sudah ada, akun akan ditautkan otomatis. Akun Google baru hanya dibuat jika emailnya ada di `GOOGLE_ALLOWED_EMAILS` atau sudah terdaftar sebelumnya.
+Catatan: jika email Google sama dengan email user yang sudah ada, akun akan ditautkan otomatis. Akun Google baru dibuat dengan peran **user**, sedangkan akun `admin` tetap dikelola melalui menu **Pengguna**.
 
 ### Troubleshooting: “Akses diblokir: Permintaan aplikasi ini tidak valid”
 
@@ -229,7 +243,10 @@ Fitur **Update Sekarang** (`git pull`) memerlukan fungsi PHP `proc_open` dan bin
 - **Kredit** = tabungan keluar/diambil, mengurangi saldo.
 - **Saldo** = total debet − total kredit.
 
-Data transaksi saat ini bersifat **global** (satu buku tabungan), sehingga semua user yang berhasil login melihat catatan yang sama. Kolom pembuat transaksi tetap disimpan untuk keperluan audit.
+Data transaksi bersifat **per pengguna**. Setiap akun hanya melihat, mencatat,
+mengubah, dan menghapus transaksinya sendiri, baik dari versi web maupun
+aplikasi Android. Admin mengelola akun melalui menu **Pengguna**, tetapi data
+tabungan tetap terpisah untuk masing-masing akun.
 
 ## Pengujian
 
