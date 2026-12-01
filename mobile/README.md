@@ -70,6 +70,35 @@ Cloud Console, selain OAuth client Web yang sudah dipakai versi web.
 6. Pastikan email Google pengguna ada di `GOOGLE_ALLOWED_EMAILS` server (atau
    akun sudah terdaftar). Jika tidak, server menolak dengan status 403.
 
+## Unduhan APK
+
+APK rilis siap pasang tersedia di folder [`releases/`](releases/).
+Pilih sesuai arsitektur perangkat:
+
+| Arsitektur | APK | Ukuran | Perangkat |
+| --- | --- | --- | --- |
+| **v7** / armeabi-v7a | `azam-tabungan-1.0.0-armeabi-v7a.apk` | 17,8 MB | HP Android 32-bit (keluaran lama) |
+| **v8** / arm64-v8a | `azam-tabungan-1.0.0-arm64-v8a.apk` | 19,9 MB | Sebagian besar HP Android modern |
+| **x86_64** | `azam-tabungan-1.0.0-x86_64.apk` | 21,1 MB | Emulator Android (Google APIs / Play) |
+
+> Flutter tidak lagi mendukung **x86 32-bit**, sehingga padanan terdekatnya
+> adalah **x86_64**. Pakai APK ini hanya untuk emulator.
+
+Periksa keutuhan unduhan dengan `releases/SHA256SUMS.txt`:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+> **Catatan:** APK di folder ini ditandatangani dengan **keystore debug**
+> sehingga cocok untuk pengujian dan pemasangan langsung. Sertifikat debug:
+>
+> - SHA-1: `A3:37:25:F2:56:81:A1:4F:08:FC:66:20:1A:FE:32:CB:1F:C4:C0:DB`
+>
+> Gunakan SHA-1 tersebut saat membuat OAuth client Android di Google Cloud
+> Console. Untuk publikasi Play Store, buat keystore rilis sendiri dan atur
+> `signingConfig` di `android/app/build.gradle.kts`.
+
 ## Menjalankan & Membangun
 
 ```bash

@@ -1,0 +1,4 @@
+# Binary artifacts must never be line-ending converted.
+*.apk binary
+*.aab binary
+*.jar binary
