@@ -82,11 +82,9 @@ class AuthController extends Controller
         );
 
         if (! $user) {
-            $message = $accounts->allowedEmails() === []
-                ? 'Login Google belum diaktifkan pada server. Hubungi administrator.'
-                : 'Akun Google '.$email.' tidak diizinkan untuk masuk ke aplikasi ini.';
-
-            return response()->json(['message' => $message], 403);
+            return response()->json([
+                'message' => 'Gagal menyiapkan akun Google Anda. Silakan coba lagi.',
+            ], 403);
         }
 
         $token = $user->createToken($validated['device_name'] ?? 'android')->plainTextToken;
