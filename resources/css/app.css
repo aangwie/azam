@@ -1,0 +1,273 @@
+@import 'tailwindcss';
+@import 'datatables.net-dt/css/dataTables.dataTables.min.css';
+@import 'datatables.net-responsive-dt/css/responsive.dataTables.min.css';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source "../**/*.blade.php";
+@source "../**/*.js";
+@source "../**/*.vue";
+
+@theme {
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+    }
+
+    ::selection {
+        background-color: #fecaca;
+        color: #7f1d1d;
+    }
+}
+
+@layer components {
+    .card {
+        @apply rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.12)];
+    }
+
+    .form-label {
+        @apply mb-1.5 block text-xs font-semibold tracking-wide text-slate-600;
+    }
+
+    .form-input,
+    .form-select {
+        @apply h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-red-400 focus:bg-white focus:ring-4 focus:ring-red-500/10;
+    }
+
+    .form-select {
+        @apply cursor-pointer appearance-none bg-[length:16px] bg-[right_0.9rem_center] bg-no-repeat pr-10;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='2' stroke='%2394a3b8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19.5 8.25l-7.5 7.5-7.5-7.5'/%3E%3C/svg%3E");
+    }
+
+    .btn {
+        @apply inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition focus:outline-none focus-visible:ring-4 disabled:pointer-events-none disabled:opacity-60;
+    }
+
+    .btn-primary {
+        @apply bg-gradient-to-r from-red-600 via-red-500 to-orange-500 text-white shadow-lg shadow-red-500/25 hover:from-red-700 hover:via-red-600 hover:to-orange-600 focus-visible:ring-red-500/20;
+    }
+
+    .btn-secondary {
+        @apply border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 focus-visible:ring-slate-200;
+    }
+
+    .btn-emerald {
+        @apply bg-emerald-600 text-white shadow-lg shadow-emerald-500/20 hover:bg-emerald-700 focus-visible:ring-emerald-500/20;
+    }
+
+    .btn-soft {
+        @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50;
+    }
+
+    .badge {
+        @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold;
+    }
+
+    .nav-badge {
+        @apply ml-auto rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-700;
+    }
+}
+
+/* ------------------------------------------------------------------ *
+ * DataTables theme overrides (Tailwind-friendly)
+ * ------------------------------------------------------------------ */
+.dt-container {
+    font-size: 0.875rem;
+    color: #334155;
+}
+
+.dt-container .dt-layout-row {
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.9rem 0;
+}
+
+.dt-container .dt-layout-row:first-child {
+    margin-top: 0;
+}
+
+.dt-container .dt-layout-row:last-child {
+    margin-bottom: 0;
+}
+
+.dt-container .dt-search,
+.dt-container .dt-length {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #64748b;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.dt-container .dt-search input,
+.dt-container .dt-length select {
+    height: 2.5rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    background-color: #f8fafc;
+    padding: 0 0.8rem;
+    color: #334155;
+    font-size: 0.825rem;
+    font-weight: 500;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.dt-container .dt-search input {
+    min-width: 220px;
+    margin-left: 0.25rem;
+}
+
+.dt-container .dt-length select {
+    cursor: pointer;
+}
+
+.dt-container .dt-search input:focus,
+.dt-container .dt-length select:focus {
+    border-color: #f87171;
+    background-color: #ffffff;
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.1);
+}
+
+.dt-container .dt-info {
+    color: #94a3b8;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.dt-container table.dataTable {
+    width: 100% !important;
+    margin: 0 !important;
+    border-collapse: separate !important;
+    border-spacing: 0;
+    --dt-order-arrow_color: #c2410c;
+    --dt-order-arrow_color-current: #b91c1c;
+    --dt-order-arrow_opacity: 0.3;
+    --dt-order-arrow_opacity-current: 0.9;
+}
+
+.dt-container table.dataTable thead th {
+    border-bottom: 1px solid #f1f5f9 !important;
+    background-color: #fff7ed;
+    padding: 0.85rem 1rem !important;
+    color: #9a3412;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.dt-container table.dataTable thead th:first-child {
+    border-top-left-radius: 0.75rem;
+    border-bottom-left-radius: 0.75rem;
+}
+
+.dt-container table.dataTable thead th:last-child {
+    border-top-right-radius: 0.75rem;
+    border-bottom-right-radius: 0.75rem;
+}
+
+.dt-container table.dataTable tbody td {
+    border-bottom: 1px solid #f8fafc !important;
+    padding: 0.9rem 1rem !important;
+    color: #334155;
+    vertical-align: middle;
+}
+
+.dt-container table.dataTable tbody tr:last-child td {
+    border-bottom: none !important;
+}
+
+.dt-container table.dataTable tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+.dt-container table.dataTable tbody tr:hover {
+    background-color: #fffaf5;
+}
+
+.dt-container table.dataTable tbody tr:hover > td {
+    background-color: transparent !important;
+}
+
+.dt-container .dt-paging {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.dt-container .dt-paging .dt-paging-button {
+    min-width: 2.25rem;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 0.6rem !important;
+    background: #ffffff !important;
+    padding: 0.35rem 0.65rem !important;
+    color: #475569 !important;
+    font-size: 0.8rem !important;
+    font-weight: 600;
+    transition: all 0.15s ease;
+}
+
+.dt-container .dt-paging .dt-paging-button:hover:not(.disabled):not(.current) {
+    border-color: #fca5a5 !important;
+    background: #fef2f2 !important;
+    color: #b91c1c !important;
+}
+
+.dt-container .dt-paging .dt-paging-button.current {
+    border-color: transparent !important;
+    background: linear-gradient(135deg, #dc2626, #f97316) !important;
+    color: #ffffff !important;
+    box-shadow: 0 6px 14px -6px rgba(220, 38, 38, 0.6);
+}
+
+.dt-container .dt-paging .dt-paging-button.disabled {
+    opacity: 0.4;
+}
+
+/* Responsive extension child rows */
+.dt-container .dtr-control::before {
+    border: 1px solid #e2e8f0;
+    border-radius: 0.35rem;
+    background: #fff;
+    box-shadow: none;
+}
+
+.dt-container table.dataTable > tbody > tr.child ul.dtr-details {
+    width: 100%;
+}
+
+.dt-container table.dataTable > tbody > tr.child span.dtr-title {
+    min-width: 110px;
+    font-weight: 700;
+    color: #64748b;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: #e2e8f0;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #cbd5e1;
+}
