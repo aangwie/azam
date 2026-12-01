@@ -8,6 +8,13 @@ use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
+// Endpoint untuk menyegarkan token CSRF tanpa memuat ulang halaman. Berguna
+// ketika sesi diperpanjang atau halaman dibuka kembali dari cache browser.
+Route::get('/csrf-token', fn () => response()
+    ->json(['token' => csrf_token()])
+    ->header('Cache-Control', 'no-store, no-cache, must-revalidate'))
+    ->name('csrf.token');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');

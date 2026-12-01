@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\SessionSecurity;
 use Illuminate\Support\Str;
 
 return [
@@ -167,9 +168,17 @@ return [
     | to the server if the browser has a HTTPS connection. This will keep
     | the cookie from being sent to you when it can't be done securely.
     |
+    | Ketika bernilai null, Laravel/Symfony menentukan flag "secure" secara
+    | otomatis dari request: aktif pada HTTPS dan nonaktif pada HTTP. Nilai
+    | eksplisit true yang bertentangan dengan skema APP_URL diabaikan agar
+    | cookie sesi tidak hilang (penyebab error 419 Page Expired).
+    |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    'secure' => SessionSecurity::secureCookieFlag(
+        env('SESSION_SECURE_COOKIE'),
+        (string) env('APP_URL', ''),
+    ),
 
     /*
     |--------------------------------------------------------------------------

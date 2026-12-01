@@ -106,6 +106,37 @@ Buka `http://127.0.0.1:8000`.
 > >>> $user->save();
 > ```
 
+## Troubleshooting: 419 Page Expired
+
+Error **419** berarti token CSRF tidak cocok dengan sesi. Aplikasi ini sudah
+menanganinya secara otomatis, tetapi penyebab di bawah tetap perlu dibereskan:
+
+| Penyebab | Cara memastikan | Perbaikan |
+| --- | --- | --- |
+| `SESSION_SECURE_COOKIE=true` padahal aplikasi diakses lewat **HTTP** | Cookie `azam_tabungan_session` punya atribut `Secure` di DevTools → browser tidak mengirimnya kembali | Biarkan `SESSION_SECURE_COOKIE=null` (otomatis: `Secure` hanya di HTTPS). Nilai `true` pada `APP_URL` http sekarang otomatis dinetralkan |
+| Konfigurasi lama masih ter-cache | `bootstrap/cache/config.php` ada setelah `.env` diubah | `php artisan config:clear` atau `php artisan optimize:clear` |
+| Sesi kedaluwarsa (`SESSION_LIFETIME`, default 120 menit) | Terjadi setelah halaman dibiarkan lama | Form otomatis dikembalikan **lengkap dengan data** + pesan; cukup kirim ulang |
+| Halaman dibuka lagi lewat tombol **Back** | Token berasal dari cache browser | `resources/js/csrf.js` menyegarkan token dari `/csrf-token` saat halaman dipulihkan |
+| Berada di balik proxy/CDN (Cloudflare, reverse proxy) | `$request->isSecure()` salah sehingga flag cookie keliru | Isi `TRUSTED_PROXIES=*` di `.env` (otomatis `*` saat `APP_ENV=production`) |
+| Tabel `sessions` belum dibuat (`SESSION_DRIVER=database`) | `SQLSTATE[42S02]` di log | `php artisan migrate --force` |
+| Formulir sama dibuka di beberapa tab | Tab lama mengirim token yang sudah diganti | Kirim ulang; data yang tadi diisi tidak hilang |
+
+Perilaku penanganan yang sekarang berlaku:
+
+- **Form web**: dialihkan kembali ke halaman asal, seluruh input dikembalikan
+  (kecuali `password`), dan muncul banner “Sesi Anda telah berakhir…”.
+- **Request AJAX/JSON**: menerima `419` berisi `message` dan `csrf_token` baru;
+  `fetch` mengulang permintaan sekali secara otomatis.
+- **Tanpa sesi sama sekali**: ditampilkan halaman `resources/views/errors/419.blade.php`.
+
+Cek cepat di server:
+
+```bash
+php artisan config:clear
+php artisan migrate --force
+curl -i https://azam.billnesia.com/csrf-token   # harus 200 + {"token":"..."}
+```
+
 ## Konfigurasi Login Google
 
 1. Buka [Google Cloud Console](https://console.cloud.google.com/apis/credentials).
