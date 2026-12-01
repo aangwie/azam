@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\TransactionRequest;
 use App\Models\Transaction;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class TransactionController extends Controller
@@ -34,13 +33,12 @@ class TransactionController extends Controller
     /**
      * Store a newly recorded transaction.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(TransactionRequest $request): RedirectResponse
     {
-        $validated = $this->validated($request);
-
-        $validated['user_id'] = $request->user()->id;
-
-        Transaction::query()->create($validated);
+        Transaction::query()->create([
+            ...$request->validated(),
+            'user_id' => $request->user()->id,
+        ]);
 
         return back()->with('success', 'Transaksi berhasil disimpan.');
     }
@@ -48,9 +46,9 @@ class TransactionController extends Controller
     /**
      * Update an existing transaction.
      */
-    public function update(Request $request, Transaction $transaction): RedirectResponse
+    public function update(TransactionRequest $request, Transaction $transaction): RedirectResponse
     {
-        $transaction->update($this->validated($request));
+        $transaction->update($request->validated());
 
         return back()->with('success', 'Transaksi berhasil diperbarui.');
     }
@@ -63,31 +61,5 @@ class TransactionController extends Controller
         $transaction->delete();
 
         return back()->with('success', 'Transaksi berhasil dihapus.');
-    }
-
-    /**
-     * Validate the transaction payload.
-     *
-     * @return array<string, mixed>
-     */
-    private function validated(Request $request): array
-    {
-        return $request->validate([
-            'tanggal' => ['required', 'date', 'before_or_equal:today'],
-            'jenis' => ['required', Rule::in([Transaction::JENIS_DEBET, Transaction::JENIS_KREDIT])],
-            'nominal' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'],
-            'keterangan' => ['nullable', 'string', 'max:500'],
-        ], [
-            'tanggal.required' => 'Tanggal transaksi wajib diisi.',
-            'tanggal.date' => 'Format tanggal tidak valid.',
-            'tanggal.before_or_equal' => 'Tanggal transaksi tidak boleh melebihi hari ini.',
-            'jenis.required' => 'Jenis transaksi wajib dipilih.',
-            'jenis.in' => 'Jenis transaksi hanya boleh Debet atau Kredit.',
-            'nominal.required' => 'Nominal wajib diisi.',
-            'nominal.numeric' => 'Nominal harus berupa angka.',
-            'nominal.gt' => 'Nominal harus lebih besar dari nol.',
-            'nominal.max' => 'Nominal terlalu besar.',
-            'keterangan.max' => 'Keterangan maksimal 500 karakter.',
-        ]);
     }
 }

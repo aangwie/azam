@@ -3,11 +3,10 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
+use App\Services\GoogleAccountService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Throwable;
 
@@ -33,7 +32,7 @@ class GoogleController extends Controller
     /**
      * Handle the callback returned by Google.
      */
-    public function callback(Request $request): RedirectResponse
+    public function callback(Request $request, GoogleAccountService $accounts): RedirectResponse
     {
         try {
             $googleUser = Socialite::driver('google')->user();
@@ -55,23 +54,16 @@ class GoogleController extends Controller
             );
         }
 
-        $allowedEmails = collect(config('services.google.allowed_emails', []))
-            ->filter()
-            ->map(fn (string $allowed) => mb_strtolower($allowed))
-            ->all();
+        $user = $accounts->resolve(
+            (string) $googleUser->getId(),
+            $email,
+            $googleUser->getName(),
+            $googleUser->getAvatar(),
+        );
 
-        $user = User::query()
-            ->where('google_id', $googleUser->getId())
-            ->orWhere('email', $email)
-            ->first();
+        if (! $user) {
+            $allowedEmails = $accounts->allowedEmails();
 
-        // Jika daftar email diizinkan kosong, Google hanya boleh dipakai untuk
-        // menautkan akun yang sudah terdaftar (mencegah pendaftaran bebas).
-        $emailAllowed = $allowedEmails === []
-            ? $user !== null
-            : in_array(mb_strtolower($email), $allowedEmails, true);
-
-        if (! $emailAllowed) {
             return redirect()->route('login')->with(
                 'error',
                 $allowedEmails === []
@@ -80,62 +72,9 @@ class GoogleController extends Controller
             );
         }
 
-        if ($user) {
-            $user->fill([
-                'google_id' => $googleUser->getId(),
-                'avatar' => $googleUser->getAvatar(),
-            ]);
-
-            if (blank($user->name)) {
-                $user->name = $googleUser->getName() ?: Str::before($email, '@');
-            }
-
-            if (blank($user->username)) {
-                $user->username = $this->uniqueUsername($email);
-            }
-
-            if (blank($user->email_verified_at)) {
-                $user->email_verified_at = now();
-            }
-
-            $user->save();
-        } else {
-            $user = User::query()->create([
-                'name' => $googleUser->getName() ?: Str::before($email, '@'),
-                'username' => $this->uniqueUsername($email),
-                'email' => $email,
-                'google_id' => $googleUser->getId(),
-                'avatar' => $googleUser->getAvatar(),
-                'password' => Str::random(32),
-                'email_verified_at' => now(),
-            ]);
-        }
-
         Auth::login($user, true);
         $request->session()->regenerate();
 
         return redirect()->intended(route('dashboard'));
-    }
-
-    /**
-     * Build a unique username from the Google email address.
-     */
-    private function uniqueUsername(string $email): string
-    {
-        $base = Str::slug(Str::before($email, '@')) ?: 'pengguna';
-
-        if (strlen($base) > 40) {
-            $base = substr($base, 0, 40);
-        }
-
-        $username = $base;
-        $suffix = 1;
-
-        while (User::query()->where('username', $username)->exists()) {
-            $username = $base.$suffix;
-            $suffix++;
-        }
-
-        return $username;
     }
 }

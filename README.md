@@ -24,6 +24,26 @@ Aplikasi pencatatan keuangan tabungan **masuk (debet)** dan **keluar (kredit)** 
   - Informasi lingkungan aplikasi.
 - **Desain** dengan aksen merah, putih, orange, dan hijau emerald, serta sidebar responsif.
 
+## Aplikasi Android (Flutter)
+
+Versi Android tersedia di folder [`mobile/`](mobile/README.md). Aplikasi ini
+terhubung ke API Laravel (`/api/v1`) dan memakai **login Google** yang sama
+dengan versi web. Semua data transaksi tetap disimpan di **MySQL pada server**;
+aplikasi Android hanya menyimpan token akses (Sanctum) secara aman.
+
+- Tema `shadcn_ui` dengan aksen **merah, putih, dan oranye**.
+- Login Google (ID token diverifikasi server) atau username & password.
+- Dashboard, pencatatan (tambah/ubah/hapus), pencarian, filter, dan pagination.
+
+```bash
+cd mobile
+flutter pub get
+flutter build apk --release
+```
+
+Panduan lengkap (termasuk pembuatan OAuth client Android, SHA-1, dan
+`API_BASE_URL`) ada di [`mobile/README.md`](mobile/README.md).
+
 ## Kebutuhan
 
 - PHP 8.2 atau lebih baru
