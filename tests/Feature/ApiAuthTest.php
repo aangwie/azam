@@ -172,4 +172,20 @@ class ApiAuthTest extends TestCase
         $this->getJson('/api/v1/dashboard')->assertUnauthorized();
         $this->getJson('/api/v1/transactions')->assertUnauthorized();
     }
+
+    public function test_google_login_rejects_an_expired_token(): void
+    {
+        config([
+            'services.google.client_id' => 'test-client-id.apps.googleusercontent.com',
+        ]);
+
+        Http::fake([
+            'www.googleapis.com/oauth2/v3/tokeninfo*' => Http::response(
+                $this->fakeTokenInfo(['exp' => (string) (time() - 60)])
+            ),
+        ]);
+
+        $this->postJson('/api/v1/auth/google', ['id_token' => 'valid-id-token'])
+            ->assertStatus(422);
+    }
 }

@@ -17,6 +17,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Initial Administrator Password
+    |--------------------------------------------------------------------------
+    |
+    | Password awal akun admin saat menjalankan `php artisan db:seed`.
+    | Kosongkan agar seeder membuat password acak yang kuat.
+    |
+    */
+
+    'admin_initial_password' => env('ADMIN_INITIAL_PASSWORD'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
     |

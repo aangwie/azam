@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\SecurityLogger;
 use Illuminate\Support\Str;
 
 class GoogleAccountService
@@ -26,15 +27,57 @@ class GoogleAccountService
      *
      * Semua akun Google diizinkan masuk (tidak ada pembatasan email).
      * Akun baru otomatis dibuatkan dengan peran "user".
+     *
+     * Email WAJIB sudah diverifikasi oleh Google sebelum akun dapat dibuat
+     * atau ditautkan ke akun lokal yang sudah ada. Bila akun lokal dengan
+     * email tersebut sudah tertaut ke identitas Google lain (google_id berbeda),
+     * login ditolak untuk mencegah pengambilalihan akun.
      */
-    public function resolve(string $googleId, string $email, ?string $name = null, ?string $avatar = null): ?User
-    {
-        $email = mb_strtolower(trim($email));
+    public function resolve(
+        string $googleId,
+        string $email,
+        ?string $name = null,
+        ?string $avatar = null,
+        bool $emailVerified = false,
+    ): ?User {
+        if (! $emailVerified) {
+            SecurityLogger::warning('auth.google.unverified_email', [
+                'google_id' => $googleId,
+            ]);
 
-        $user = User::query()
-            ->where('google_id', $googleId)
-            ->orWhere('email', $email)
-            ->first();
+            return null;
+        }
+
+        $email = mb_strtolower(trim($email));
+        $googleId = trim($googleId);
+
+        if ($googleId === '' || $email === '') {
+            return null;
+        }
+
+        // 1) Akun yang sudah tertaut ke identitas Google ini.
+        $user = User::query()->where('google_id', $googleId)->first();
+
+        // 2) Akun lokal dengan email yang sama (belum tertaut Google).
+        if (! $user) {
+            $user = User::query()->where('email', $email)->first();
+
+            if ($user && filled($user->google_id) && $user->google_id !== $googleId) {
+                SecurityLogger::warning('auth.google.account_conflict', [
+                    'user_id' => $user->id,
+                    'google_id' => $googleId,
+                ]);
+
+                return null;
+            }
+
+            if ($user) {
+                SecurityLogger::warning('auth.google.linked_existing_account', [
+                    'user_id' => $user->id,
+                    'google_id' => $googleId,
+                ]);
+            }
+        }
 
         if ($user) {
             $user->fill([
@@ -59,7 +102,7 @@ class GoogleAccountService
             return $user;
         }
 
-        return User::query()->create([
+        $user = User::query()->create([
             'name' => $name ?: Str::before($email, '@'),
             'username' => $this->uniqueUsername($email),
             'email' => $email,
@@ -69,6 +112,12 @@ class GoogleAccountService
             'email_verified_at' => now(),
             'role' => User::ROLE_USER,
         ]);
+
+        SecurityLogger::info('auth.google.account_created', [
+            'user_id' => $user->id,
+        ]);
+
+        return $user;
     }
 
     /**

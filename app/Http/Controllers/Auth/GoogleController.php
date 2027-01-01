@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\GoogleAccountService;
+use App\Support\SecurityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,7 +52,11 @@ class GoogleController extends Controller
         if ($mobileHandoff !== null && $request->user() !== null) {
             $request->session()->forget(self::MOBILE_HANDOFF_SESSION_KEY);
 
-            return $this->respondWithHandoff($request->user(), $mobileHandoff['device']);
+            return $this->respondWithHandoff(
+                $request->user(),
+                $mobileHandoff['device'],
+                $mobileHandoff['code_challenge'] ?? null,
+            );
         }
 
         if (blank(config('services.google.client_id')) || blank(config('services.google.client_secret'))) {
@@ -83,6 +88,9 @@ class GoogleController extends Controller
             $googleUser = Socialite::driver('google')->user();
         } catch (Throwable $e) {
             report($e);
+            SecurityLogger::warning('auth.google.callback_failed', [
+                'reason' => 'exception',
+            ]);
 
             if ($mobileHandoff !== null) {
                 return $this->mobileError('Gagal masuk menggunakan Google. Silakan coba lagi.');
@@ -95,8 +103,12 @@ class GoogleController extends Controller
         }
 
         $email = $googleUser->getEmail();
+        $rawUser = $googleUser->getRaw();
+        $emailVerified = filter_var($rawUser['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         if (blank($email)) {
+            SecurityLogger::warning('auth.google.missing_email');
+
             if ($mobileHandoff !== null) {
                 return $this->mobileError('Akun Google Anda tidak memberikan alamat email.');
             }
@@ -107,11 +119,25 @@ class GoogleController extends Controller
             );
         }
 
+        if (! $emailVerified) {
+            SecurityLogger::warning('auth.google.unverified_email');
+
+            if ($mobileHandoff !== null) {
+                return $this->mobileError('Email akun Google Anda belum terverifikasi.');
+            }
+
+            return redirect()->route('login')->with(
+                'error',
+                'Email akun Google Anda belum terverifikasi. Login dibatalkan.'
+            );
+        }
+
         $user = $accounts->resolve(
             (string) $googleUser->getId(),
             $email,
             $googleUser->getName(),
             $googleUser->getAvatar(),
+            $emailVerified,
         );
 
         if (! $user) {
@@ -128,10 +154,19 @@ class GoogleController extends Controller
         Auth::login($user, true);
         $request->session()->regenerate();
 
+        SecurityLogger::info('auth.google.login', [
+            'user_id' => $user->id,
+            'guard' => 'web',
+        ]);
+
         // Login Google yang dimulai dari aplikasi Android: kirim kode sekali
         // pakai lewat deep link agar aplikasi bisa menukarnya dengan token API.
         if ($mobileHandoff !== null) {
-            return $this->respondWithHandoff($user, $mobileHandoff['device']);
+            return $this->respondWithHandoff(
+                $user,
+                $mobileHandoff['device'],
+                $mobileHandoff['code_challenge'] ?? null,
+            );
         }
 
         return redirect()->intended(route('dashboard'));
@@ -140,7 +175,7 @@ class GoogleController extends Controller
     /**
      * Read the handoff intent sent by the Android app via query string.
      *
-     * @return array{device: string}|null
+     * @return array{device: string, code_challenge?: string}|null
      */
     private function requestedMobileHandoff(Request $request): ?array
     {
@@ -148,20 +183,36 @@ class GoogleController extends Controller
             return null;
         }
 
-        return ['device' => $this->deviceName($request)];
+        $handoff = ['device' => $this->deviceName($request)];
+
+        $challenge = trim((string) $request->query('code_challenge', ''));
+        $method = strtoupper(trim((string) $request->query('code_challenge_method', 'S256')));
+
+        if ($challenge !== '' && $method === 'S256' && $this->isValidCodeChallenge($challenge)) {
+            $handoff['code_challenge'] = $challenge;
+        }
+
+        return $handoff;
     }
 
     /**
      * Read and clear the stored handoff intent.
      *
-     * @return array{device: string}|null
+     * @return array{device: string, code_challenge?: string}|null
      */
     private function pullMobileHandoff(Request $request): ?array
     {
         $stored = $request->session()->pull(self::MOBILE_HANDOFF_SESSION_KEY);
 
         if (is_array($stored)) {
-            return ['device' => (string) ($stored['device'] ?? 'android')];
+            $handoff = ['device' => (string) ($stored['device'] ?? 'android')];
+            $challenge = (string) ($stored['code_challenge'] ?? '');
+
+            if ($challenge !== '' && $this->isValidCodeChallenge($challenge)) {
+                $handoff['code_challenge'] = $challenge;
+            }
+
+            return $handoff;
         }
 
         // Cadangan bila query string ternyata dipertahankan (mis. redirect_uri
@@ -170,18 +221,29 @@ class GoogleController extends Controller
     }
 
     /**
-     * Issue a single-use code and return the page that opens the Android app.
+     * Issue a single-use code bound to the app's PKCE code challenge and
+     * return the page that opens the Android app.
      */
-    private function respondWithHandoff(User $user, ?string $device = null): Response
+    private function respondWithHandoff(User $user, ?string $device = null, ?string $codeChallenge = null): Response
     {
         $code = Str::random(64);
         $device = $this->normalizeDevice($device);
 
         Cache::put(
             self::cacheKey($code),
-            ['user_id' => $user->id, 'device_name' => $device],
+            [
+                'user_id' => $user->id,
+                'device_name' => $device,
+                'code_challenge' => $codeChallenge,
+            ],
             now()->addMinutes(5),
         );
+
+        SecurityLogger::info('auth.google.handoff_issued', [
+            'user_id' => $user->id,
+            'device' => $device,
+            'pkce' => $codeChallenge !== null,
+        ]);
 
         return $this->bridgeResponse(http_build_query(['code' => $code, 'device' => $device]));
     }
@@ -235,23 +297,55 @@ class GoogleController extends Controller
     }
 
     /**
+     * PKCE S256 challenge is base64url(sha256(verifier)) without padding.
+     */
+    private function isValidCodeChallenge(string $challenge): bool
+    {
+        return preg_match('/^[A-Za-z0-9_-]{43,128}$/', $challenge) === 1;
+    }
+
+    /**
      * Exchange a short-lived handoff code (issued to the Android app after the
      * browser based Google login) for a Sanctum API token.
+     *
+     * Kode terikat pada PKCE code_verifier yang hanya disimpan di dalam aplikasi
+     * Android, sehingga aplikasi lain yang membajak deep link `azam://` tidak
+     * dapat menukar kode menjadi token.
      */
     public function exchange(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'code' => ['required', 'string'],
+            'code' => ['required', 'string', 'max:255'],
+            'code_verifier' => ['required', 'string', 'min:43', 'max:128', 'regex:/^[A-Za-z0-9._~-]+$/'],
             'device_name' => ['nullable', 'string', 'max:100'],
         ], [
             'code.required' => 'Kode login wajib dikirim.',
+            'code_verifier.required' => 'Verifikasi PKCE wajib dikirim.',
+            'code_verifier.regex' => 'Format verifikasi PKCE tidak valid.',
         ]);
 
         $record = Cache::pull($this->cacheKey($validated['code']));
 
         if (! is_array($record) || blank($record['user_id'] ?? null)) {
+            SecurityLogger::warning('auth.google.handoff_invalid', [
+                'reason' => 'not_found_or_reused',
+            ]);
+
             return response()->json([
                 'message' => 'Kode login tidak valid atau sudah kedaluwarsa. Silakan ulangi login dengan Google.',
+            ], 422);
+        }
+
+        $challenge = (string) ($record['code_challenge'] ?? '');
+        $expected = rtrim(strtr(base64_encode(hash('sha256', $validated['code_verifier'], true)), '+/', '-_'), '=');
+
+        if ($challenge === '' || ! hash_equals($challenge, $expected)) {
+            SecurityLogger::warning('auth.google.handoff_pkce_failed', [
+                'user_id' => $record['user_id'] ?? null,
+            ]);
+
+            return response()->json([
+                'message' => 'Verifikasi login gagal. Silakan ulangi login dengan Google.',
             ], 422);
         }
 
@@ -263,7 +357,15 @@ class GoogleController extends Controller
             ], 422);
         }
 
-        $token = $user->createToken($validated['device_name'] ?? 'android')->plainTextToken;
+        $deviceName = $validated['device_name']
+            ?? (string) ($record['device_name'] ?? 'android');
+
+        $token = $user->createToken($deviceName)->plainTextToken;
+
+        SecurityLogger::info('auth.google.handoff_exchanged', [
+            'user_id' => $user->id,
+            'device' => $deviceName,
+        ]);
 
         return response()->json([
             'message' => 'Berhasil masuk dengan Google.',
@@ -272,7 +374,7 @@ class GoogleController extends Controller
                 'token_type' => 'Bearer',
                 'user' => (new UserResource($user))->resolve($request),
             ],
-        ]);
+        ], 200, ['Cache-Control' => 'no-store']);
     }
 
     /**

@@ -1,9 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- usesCleartextTraffic dipertahankan hanya untuk mendukung server LAN
+         milik pengguna (mis. http://192.168.1.10:8000). AppConfig menolak http://
+         untuk host publik sehingga token tidak pernah dikirim tanpa TLS ke
+         internet. -->
     <application
         android:label="Azam Tabungan"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"

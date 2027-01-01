@@ -48,6 +48,48 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('rejects cleartext http for public hosts', () {
+      expect(
+        () => AppConfig.normalizeApiBaseUrl('http://example.com'),
+        throwsFormatException,
+      );
+      expect(
+        () => AppConfig.normalizeApiBaseUrl('http://8.8.8.8:8000'),
+        throwsFormatException,
+      );
+    });
+
+    test('allows cleartext http for private network hosts', () {
+      expect(
+        AppConfig.normalizeApiBaseUrl('http://10.0.2.2:8000'),
+        'http://10.0.2.2:8000/api/v1',
+      );
+      expect(
+        AppConfig.normalizeApiBaseUrl('http://172.20.10.2:8000'),
+        'http://172.20.10.2:8000/api/v1',
+      );
+      expect(
+        AppConfig.normalizeApiBaseUrl('http://localhost:8000'),
+        'http://localhost:8000/api/v1',
+      );
+    });
+  });
+
+  group('AppConfig.googleAuthUri', () {
+    test('includes the PKCE challenge and method when provided', () {
+      final uri = AppConfig.googleAuthUri(codeChallenge: 'abc123');
+
+      expect(uri.queryParameters['mobile'], 'android');
+      expect(uri.queryParameters['code_challenge'], 'abc123');
+      expect(uri.queryParameters['code_challenge_method'], 'S256');
+    });
+
+    test('omits PKCE parameters when no challenge is provided', () {
+      final uri = AppConfig.googleAuthUri();
+
+      expect(uri.queryParameters.containsKey('code_challenge'), isFalse);
+    });
   });
 
   group('formatters', () {

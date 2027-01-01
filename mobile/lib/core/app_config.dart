@@ -8,7 +8,7 @@ class AppConfig {
   const AppConfig._();
 
   static const String appName = 'Azam Tabungan';
-  static const String appVersion = '1.0.2';
+  static const String appVersion = '1.0.3';
   static const String webUrl = 'https://multazam.hiihuu.my.id';
 
   static const String defaultApiBaseUrl = String.fromEnvironment(
@@ -57,12 +57,22 @@ class AppConfig {
   ///
   /// The server redirects back to `azam://auth/callback` with a single-use
   /// code once Google confirms the account.
-  static Uri googleAuthUri({String device = deviceName}) {
+  static Uri googleAuthUri({
+    String device = deviceName,
+    String? codeChallenge,
+  }) {
+    final parameters = <String, String>{
+      'mobile': 'android',
+      'device': device,
+    };
+
+    if (codeChallenge != null && codeChallenge.isNotEmpty) {
+      parameters['code_challenge'] = codeChallenge;
+      parameters['code_challenge_method'] = 'S256';
+    }
+
     return Uri.parse('$webBaseUrl/auth/google').replace(
-      queryParameters: <String, String>{
-        'mobile': 'android',
-        'device': device,
-      },
+      queryParameters: parameters,
     );
   }
 
@@ -113,6 +123,12 @@ class AppConfig {
       );
     }
 
+    if (scheme == 'http' && !_isLocalOrPrivateHost(uri.host)) {
+      throw const FormatException(
+        'Base URL http:// hanya diizinkan untuk alamat lokal atau jaringan privat. Gunakan https:// untuk host publik.',
+      );
+    }
+
     var path = uri.path;
 
     while (path.endsWith('/')) {
@@ -129,5 +145,37 @@ class AppConfig {
       port: uri.hasPort ? uri.port : null,
       path: path,
     ).toString();
+  }
+
+  /// Apakah host termasuk localhost atau rentang IP privat (RFC 1918/link-local).
+  static bool _isLocalOrPrivateHost(String host) {
+    final value = host.toLowerCase();
+
+    if (value == 'localhost' ||
+        value == '127.0.0.1' ||
+        value == '::1' ||
+        value.endsWith('.local') ||
+        value.endsWith('.localhost')) {
+      return true;
+    }
+
+    final parts = value.split('.');
+
+    if (parts.length == 4) {
+      final numbers = parts.map(int.tryParse).toList();
+
+      if (numbers.every((part) => part != null && part >= 0 && part <= 255)) {
+        final a = numbers[0]!;
+        final b = numbers[1]!;
+
+        return a == 10 ||
+            a == 127 ||
+            (a == 192 && b == 168) ||
+            (a == 172 && b >= 16 && b <= 31) ||
+            (a == 169 && b == 254);
+      }
+    }
+
+    return false;
   }
 }

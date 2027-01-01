@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Middleware\EnsureUserIsAdmin;
+use App\Http\Middleware\SecurityHeaders;
+use App\Support\SafeRedirect;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,20 +19,31 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->redirectGuestsTo(fn () => route('login'));
 
+        // Header keamanan + CSP nonce untuk seluruh response.
+        $middleware->append(SecurityHeaders::class);
+
         // Deteksi HTTPS (dan flag "secure" pada cookie sesi) harus tetap benar
         // ketika aplikasi berada di balik proxy/CDN seperti Cloudflare.
+        // X-Forwarded-Prefix sengaja tidak dipercaya agar URL yang dihasilkan
+        // tidak dapat dibelokkan ke host/path lain.
         $trustedProxies = env('TRUSTED_PROXIES');
+        $trustedHeaders = Request::HEADER_X_FORWARDED_FOR
+            | Request::HEADER_X_FORWARDED_HOST
+            | Request::HEADER_X_FORWARDED_PORT
+            | Request::HEADER_X_FORWARDED_PROTO
+            | Request::HEADER_X_FORWARDED_AWS_ELB;
 
         if (is_string($trustedProxies) && $trustedProxies !== '') {
             $middleware->trustProxies(
-                at: $trustedProxies === '*' ? '*' : array_map('trim', explode(',', $trustedProxies))
+                at: $trustedProxies === '*' ? '*' : array_map('trim', explode(',', $trustedProxies)),
+                headers: $trustedHeaders,
             );
         } elseif (env('APP_ENV') === 'production') {
-            $middleware->trustProxies(at: '*');
+            $middleware->trustProxies(at: '*', headers: $trustedHeaders);
         }
 
         $middleware->alias([
-            'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'admin' => EnsureUserIsAdmin::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
@@ -57,7 +71,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 ], 419);
             }
 
-            return back()
+            // Jangan memakai back() mentah-mentah: Referer dapat berisi host
+            // lain sehingga berpotensi menjadi open redirect.
+            return redirect()
+                ->to(SafeRedirect::backUrl($request))
                 ->withInput($request->except(['password', 'password_confirmation', '_token', '_method']))
                 ->with('error', 'Sesi Anda telah berakhir. Data yang Anda isi sudah dikembalikan, silakan kirim ulang.');
         });

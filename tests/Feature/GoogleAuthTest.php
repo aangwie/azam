@@ -13,9 +13,20 @@ class GoogleAuthTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function fakeGoogleUser(string $email, string $id = 'google-123'): SocialiteUser
-    {
-        return (new SocialiteUser)->map([
+    private function fakeGoogleUser(
+        string $email,
+        string $id = 'google-123',
+        bool $emailVerified = true,
+    ): SocialiteUser {
+        $raw = [
+            'sub' => $id,
+            'name' => 'Google User',
+            'email' => $email,
+            'email_verified' => $emailVerified,
+            'picture' => 'https://example.com/avatar.png',
+        ];
+
+        return (new SocialiteUser)->setRaw($raw)->map([
             'id' => $id,
             'name' => 'Google User',
             'email' => $email,
@@ -180,5 +191,38 @@ class GoogleAuthTest extends TestCase
 
         $this->assertAuthenticatedAs($user->refresh());
         $this->assertSame('google-123', $user->google_id);
+    }
+
+    public function test_google_account_with_unverified_email_is_rejected(): void
+    {
+        Socialite::shouldReceive('driver->user')->andReturn(
+            $this->fakeGoogleUser('belum@example.com', 'google-unverified', false)
+        );
+
+        $this->get(route('auth.google.callback'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('error');
+
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'belum@example.com']);
+    }
+
+    public function test_account_linked_to_another_google_id_cannot_be_taken_over(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'korban@example.com',
+            'google_id' => 'google-asli',
+        ]);
+
+        Socialite::shouldReceive('driver->user')->andReturn(
+            $this->fakeGoogleUser('korban@example.com', 'google-penyusup')
+        );
+
+        $this->get(route('auth.google.callback'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('error');
+
+        $this->assertGuest();
+        $this->assertSame('google-asli', $user->refresh()->google_id);
     }
 }

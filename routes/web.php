@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/csrf-token', fn () => response()
     ->json(['token' => csrf_token()])
     ->header('Cache-Control', 'no-store, no-cache, must-revalidate'))
+    ->middleware('throttle:60,1')
     ->name('csrf.token');
 
 Route::middleware('guest')->group(function () {
@@ -22,8 +23,8 @@ Route::middleware('guest')->group(function () {
 
 // Rute Google berada di luar grup "guest" agar login dari aplikasi Android tetap
 // berjalan walaupun browser sudah memiliki sesi login versi web.
-Route::get('/auth/google', [GoogleController::class, 'redirect'])->name('auth.google');
-Route::get('/auth/google/callback', [GoogleController::class, 'callback'])->name('auth.google.callback');
+Route::get('/auth/google', [GoogleController::class, 'redirect'])->middleware('throttle:30,1')->name('auth.google');
+Route::get('/auth/google/callback', [GoogleController::class, 'callback'])->middleware('throttle:30,1')->name('auth.google.callback');
 
 Route::middleware('auth')->group(function () {
     Route::get('/', fn () => redirect()->route('dashboard'));

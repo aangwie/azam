@@ -111,7 +111,7 @@
                             <p class="text-xs font-extrabold text-slate-700">Jalankan pembaruan sekarang</p>
                             <p class="text-[11px] text-slate-400">Token tersimpan dan repository terdeteksi otomatis dari Git. Klik untuk menarik versi terbaru.</p>
                         </div>
-                        <form method="POST" action="{{ route('settings.update') }}" onsubmit="return confirm('Jalankan git pull untuk memperbarui aplikasi sekarang?');">
+                        <form method="POST" action="{{ route('settings.update') }}" data-confirm="Jalankan git pull untuk memperbarui aplikasi sekarang?">
                             @csrf
                             <button type="submit" class="btn btn-primary w-full sm:w-auto">
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
@@ -145,7 +145,7 @@
                                 <p class="mt-0.5 text-[11px] leading-relaxed text-slate-400">Terapkan perubahan struktur tabel terbaru.</p>
                             </div>
                         </div>
-                        <form method="POST" action="{{ route('settings.migrate') }}" class="mt-4" onsubmit="return confirm('Jalankan migrasi database sekarang?');">
+                        <form method="POST" action="{{ route('settings.migrate') }}" class="mt-4" data-confirm="Jalankan migrasi database sekarang?">
                             @csrf
                             <button type="submit" class="btn btn-secondary h-10 w-full text-xs">
                                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 010 1.972l-11.54 6.347a1.125 1.125 0 01-1.667-.986V5.653z" /></svg>
@@ -248,7 +248,7 @@
 @endsection
 
 @push('scripts')
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
         (() => {
             const token = document.getElementById('github_token');
             const toggle = document.getElementById('toggleToken');

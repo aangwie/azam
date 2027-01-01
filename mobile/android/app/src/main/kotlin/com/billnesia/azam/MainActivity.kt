@@ -92,12 +92,18 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun isOurScheme(uri: Uri): Boolean {
-        return uri.scheme == SCHEME && uri.host == HOST
+        return uri.scheme == SCHEME && uri.host == HOST && uri.path == PATH
     }
 
     private fun openInBrowser(url: String): Boolean {
+        val uri = Uri.parse(url)
+
+        if (uri.scheme != "https" && uri.scheme != "http") {
+            return false
+        }
+
         return try {
-            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            val browserIntent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addCategory(Intent.CATEGORY_BROWSABLE)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -112,6 +118,7 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "azam/deeplink"
         private const val SCHEME = "azam"
         private const val HOST = "auth"
+        private const val PATH = "/callback"
     }
 }
 

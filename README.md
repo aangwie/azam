@@ -63,11 +63,44 @@ APK rilis yang siap dipasang juga sudah tersedia di
 
 | Arsitektur | Berkas |
 | --- | --- |
-| v7 (armeabi-v7a) | `azam-tabungan-1.0.2-armeabi-v7a.apk` |
-| v8 (arm64-v8a) | `azam-tabungan-1.0.2-arm64-v8a.apk` |
+| v7 (armeabi-v7a) | `azam-tabungan-1.0.3-armeabi-v7a.apk` |
+| v8 (arm64-v8a) | `azam-tabungan-1.0.3-arm64-v8a.apk` |
 
 Panduan lengkap (termasuk pembuatan OAuth client Android, SHA-1, dan
 `API_BASE_URL`) ada di [`mobile/README.md`](mobile/README.md).
+
+## Keamanan
+
+Audit dan pengerasan berbasis OWASP Top 10 yang sudah diterapkan:
+
+- **Dependensi**: `composer.lock` diperbarui ke versi patched; `composer audit`
+  dan `npm audit --omit=dev` bersih.
+- **Header & CSP**: middleware `SecurityHeaders` menambahkan CSP berbasis nonce,
+  `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+  `Permissions-Policy`, COOP, dan HSTS saat HTTPS. Script inline memakai nonce;
+  handler `onsubmit` inline diganti `data-confirm`.
+- **Sesi & token**: `SESSION_ENCRYPT=true` default, cookie HttpOnly/SameSite,
+  Sanctum token kedaluwarsa 7 hari (`SANCTUM_EXPIRATION`), API hanya menerima
+  Bearer token (tanpa auth cookie web), CORS lintas-origin ditolak default.
+- **Autentikasi**: rate limit login web/API, respons timing disamakan untuk
+  username tidak dikenal, verifikasi `email_verified` Google (web & API),
+  proteksi konflik `google_id`, handoff Android memakai PKCE S256, perubahan
+  kredensial/peran mencabut token API akun.
+- **Injeksi & redirect**: semua query memakai binding Eloquent, argumen Git
+  tervalidasi dan token tidak lagi masuk argumen proses, `Referer` lintas-origin
+  dibuang dan redirect kembali divalidasi (`SafeRedirect`).
+- **Konfigurasi**: `.env.example` memakai `APP_DEBUG=false`; `robots.txt`
+  melarang indeks; file `welcome.blade.php` default Laravel dihapus.
+- **Logging keamanan**: peristiwa login gagal/berhasil, throttle, handoff,
+  perubahan admin ditulis ke `storage/logs/security.log` (tanpa token/password).
+- **Admin awal**: seeder tidak lagi memakai password default `password` dan
+  tidak menimpa password akun yang sudah ada.
+- **Android**: APK rilis ditandatangani keystore rilis (bukan debug), backup
+  dinonaktifkan, `http://` ditolak untuk host publik (hanya localhost/jaringan
+  privat), deep link divalidasi, verifier PKCE disimpan di secure storage.
+
+Lihat bagian [Keamanan & Penandatanganan](mobile/README.md#keamanan--penandatanganan)
+untuk detail sisi Android.
 
 ## Kebutuhan
 
@@ -93,20 +126,25 @@ php artisan serve
 
 Buka `http://127.0.0.1:8000`.
 
-### Akun admin default
+### Akun admin awal
 
-| Username | Password |
-| -------- | -------- |
-| `admin`  | `password` |
+Tidak ada lagi password default `password`. Saat menjalankan
+`php artisan migrate --seed` / `php artisan db:seed --class=AdminSeeder --force`:
 
-> **Penting:** segera ubah password default setelah login pertama. Untuk saat ini password dapat diubah melalui Tinker:
->
-> ```bash
-> php artisan tinker
-> >>> $user = App\Models\User::where('username', 'admin')->first();
-> >>> $user->password = 'PasswordBaruYangKuat';
-> >>> $user->save();
-> ```
+- Isi `ADMIN_INITIAL_PASSWORD` di `.env` (minimal 12 karakter) untuk menentukan
+  password admin awal, **atau**
+- biarkan kosong agar seeder membuat password acak yang kuat dan
+  menampilkannya sekali di konsol. Simpan password tersebut.
+
+Seeder tidak mengubah password akun `admin` yang sudah ada, sehingga aman
+dijalankan ulang. Password dapat diubah kapan saja melalui Tinker:
+
+```bash
+php artisan tinker
+>>> $user = App\Models\User::where('username', 'admin')->first();
+>>> $user->password = 'PasswordBaruYangKuat123';
+>>> $user->save();
+```
 
 ## Troubleshooting: 419 Page Expired
 
@@ -159,7 +197,7 @@ GOOGLE_ALLOWED_EMAILS=
 
 Lalu jalankan `php artisan config:clear`.
 
-Catatan: jika email Google sama dengan email user yang sudah ada, akun akan ditautkan otomatis. Akun Google baru dibuat dengan peran **user**, sedangkan akun `admin` tetap dikelola melalui menu **Pengguna**.
+Catatan: email Google wajib sudah terverifikasi (`email_verified`). Jika email Google sama dengan email user lokal yang belum tertaut Google, akun akan ditautkan otomatis; bila akun tersebut sudah tertaut ke identitas Google lain, login ditolak untuk mencegah pengambilalihan akun. Akun Google baru dibuat dengan peran **user**, sedangkan akun `admin` tetap dikelola melalui menu **Pengguna**.
 
 ### Troubleshooting: “Akses diblokir: Permintaan aplikasi ini tidak valid”
 
@@ -188,7 +226,7 @@ Jika setelah deploy tombol Google mengarah ke `redirect_uri=http://localhost:800
 
 Syarat penting: aplikasi harus di-deploy sebagai hasil `git clone` dari repository tersebut. Folder aplikasi harus memiliki direktori `.git`, jika tidak maka `git pull` akan gagal (aplikasi akan menampilkan pesan kesalahan).
 
-Perintah yang dijalankan: `git pull --ff-only <url-repository-dengan-token> <branch>`. Jika branch lokal memiliki perubahan yang belum di-commit, pembaruan akan ditolak agar tidak menimpa pekerjaan lokal.
+Perintah yang dijalankan: `git pull --ff-only <url-repository> <branch>`, dengan token GitHub dikirim lewat environment variable konfigurasi Git (bukan di argumen URL) sehingga tidak terlihat di daftar proses. Jika branch lokal memiliki perubahan yang belum di-commit, pembaruan akan ditolak agar tidak menimpa pekerjaan lokal.
 
 Aset frontend (`public/build`) ikut di-commit ke repository agar perubahan tampilan langsung aktif setelah `git pull`. Jalankan `npm run build` sebelum push jika ada perubahan CSS/JS. Jika dependensi Composer berubah, jalankan `composer install` di server setelah update.
 
@@ -216,15 +254,22 @@ DB_USERNAME=nama_user_database
 DB_PASSWORD=password_database
 
 SESSION_DRIVER=database
+SESSION_ENCRYPT=true
 SESSION_SECURE_COOKIE=true
 
 CACHE_STORE=database
 QUEUE_CONNECTION=database
 
+SANCTUM_EXPIRATION=10080
+CORS_ALLOWED_ORIGINS=
+
+# Opsional: password awal admin (minimal 12 karakter). Kosongkan agar acak.
+ADMIN_INITIAL_PASSWORD=
+
 GOOGLE_CLIENT_ID=xxxxx.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=xxxxx
 GOOGLE_REDIRECT_URI="https://azam.billnesia.com/auth/google/callback"
-GOOGLE_ALLOWED_EMAILS=wirawan.aang5@gmail.com
+GOOGLE_ALLOWED_EMAILS=
 ```
 
 Catatan:

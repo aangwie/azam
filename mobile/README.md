@@ -58,21 +58,26 @@ flutter run --dart-define=API_BASE_URL=https://multazam.hiihuu.my.id/api/v1
 Aplikasi memakai **alur OAuth yang sama dengan versi web**, sehingga tidak perlu
 OAuth client tambahan atau `google-services.json`:
 
-1. Aplikasi membuka `https://multazam.hiihuu.my.id/auth/google?mobile=android` di
-   browser perangkat.
-2. Server **menyimpan niat handoff di session** lalu mengarahkan ke Google.
-   Session ini penting karena Google hanya mengembalikan pengguna ke
-   `redirect_uri` (`/auth/google/callback`) **tanpa** query string asli, sehingga
-   `?mobile=android` tidak ikut terbawa.
-3. Pengguna memilih akun Google. Server memproses callback seperti login web
-   biasa, membuat **kode sekali pakai** (berlaku 5 menit), lalu menampilkan
-   halaman perantara yang membuka aplikasi.
+1. Aplikasi membuat **PKCE** `code_verifier` acak (disimpan di secure storage)
+   beserta `code_challenge = base64url(sha256(verifier))`, lalu membuka
+   `https://multazam.hiihuu.my.id/auth/google?mobile=android&device=...&code_challenge=...&code_challenge_method=S256`
+   di browser perangkat.
+2. Server **menyimpan niat handoff beserta `code_challenge` di session** lalu
+   mengarahkan ke Google. Session ini penting karena Google hanya mengembalikan
+   pengguna ke `redirect_uri` (`/auth/google/callback`) **tanpa** query string
+   asli, sehingga parameter `mobile` tidak ikut terbawa.
+3. Pengguna memilih akun Google. Server memverifikasi `email_verified`, memproses
+   callback seperti login web biasa, membuat **kode sekali pakai** (berlaku 5
+   menit, terikat `code_challenge`), lalu menampilkan halaman perantara yang
+   membuka aplikasi.
 4. Halaman perantara memakai skema `intent://auth/callback?...#Intent;scheme=azam;package=com.billnesia.azam;end`
    pada Chrome/Chromium (skema kustom biasa diabaikan browser), dan `azam://`
    pada browser lain. Tombol **Buka Aplikasi** tersedia sebagai jalur utama
    karena navigasi otomatis bisa diblokir.
-5. Aplikasi menukar kode tersebut ke `POST /api/v1/auth/google/exchange` dan
-   menerima token Sanctum.
+5. Aplikasi menukar kode tersebut ke `POST /api/v1/auth/google/exchange` dengan
+   `code_verifier`; server memeriksa kecocokannya dengan `code_challenge` lalu
+   mengembalikan token Sanctum. Aplikasi lain yang membajak deep link `azam://`
+   tidak dapat menukar kode tanpa verifier.
 
 Karena itu, syaratnya hanya konfigurasi Google yang **sudah dipakai versi web**:
 
@@ -112,8 +117,8 @@ Pilih sesuai arsitektur perangkat:
 
 | Arsitektur | APK | Ukuran | Perangkat |
 | --- | --- | --- | --- |
-| **v7** / armeabi-v7a | `azam-tabungan-1.0.2-armeabi-v7a.apk` | 17,3 MB | HP Android 32-bit |
-| **v8** / arm64-v8a | `azam-tabungan-1.0.2-arm64-v8a.apk` | 19,3 MB | Sebagian besar HP Android modern |
+| **v7** / armeabi-v7a | `azam-tabungan-1.0.3-armeabi-v7a.apk` | 18,1 MB | HP Android 32-bit |
+| **v8** / arm64-v8a | `azam-tabungan-1.0.3-arm64-v8a.apk` | 20,2 MB | Sebagian besar HP Android modern |
 
 Periksa keutuhan unduhan dengan `releases/SHA256SUMS.txt`:
 
@@ -121,10 +126,21 @@ Periksa keutuhan unduhan dengan `releases/SHA256SUMS.txt`:
 sha256sum -c SHA256SUMS.txt
 ```
 
-> **Catatan:** APK di folder ini ditandatangani dengan **keystore debug**
-> sehingga cocok untuk pengujian dan pemasangan langsung. Untuk publikasi Play
-> Store, buat keystore rilis sendiri dan atur `signingConfig` di
-> `android/app/build.gradle.kts`.
+## Keamanan & Penandatanganan
+
+- APK rilis **1.0.3** ditandatangani dengan keystore rilis di
+  `android/azam-release.jks` (konfigurasi `android/key.properties`). Keduanya
+  di-ignore Git dan **tidak boleh dibagikan**; simpan cadangannya di tempat aman.
+  Tanpa `key.properties`, build release akan ditolak agar tidak jatuh ke debug key.
+- Versi 1.0.3 memakai kunci tanda tangan baru. Pengguna 1.0.2 perlu
+  **uninstall** aplikasi lama sebelum memasang 1.0.3 (data transaksi tetap aman di
+  server; cukup login ulang).
+- `allowBackup=false` mencegah token di secure storage ikut backup perangkat.
+- `http://` hanya diizinkan untuk localhost/jaringan privat; host publik wajib
+  HTTPS.
+- Deep link `azam://auth/callback` divalidasi (scheme/host/path) dan kode handoff
+  terikat PKCE.
+- Kode OAuth Google dan login memakai logging keamanan di server.
 
 ## Menjalankan & Membangun
 
@@ -157,6 +173,29 @@ lib/
 ```bash
 flutter test
 flutter analyze
+```
+
+## Membangun APK Rilis
+
+Buat keystore rilis (sekali saja) lalu isi `android/key.properties`:
+
+```bash
+cd mobile/android
+keytool -genkeypair -keystore azam-release.jks -alias azam \
+  -keyalg RSA -keysize 2048 -validity 10000
+```
+
+```properties
+storePassword=...
+keyPassword=...
+keyAlias=azam
+storeFile=azam-release.jks
+```
+
+Lalu dari folder `mobile/`:
+
+```bash
+flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 ```
 
 ## Lisensi

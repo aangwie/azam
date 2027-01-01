@@ -8,6 +8,7 @@ use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\GoogleAccountService;
 use App\Services\GoogleIdTokenVerifier;
+use App\Support\SecurityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -16,6 +17,11 @@ use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
+    /**
+     * Bcrypt hash untuk menyamakan waktu respons ketika username tidak ada.
+     */
+    private const DUMMY_HASH = '$2y$12$M9qKnG719VFnsSsEf2Lw6.CpU1Ew15S9dVWPDtS0IjfGbubOHnhr6';
+
     /**
      * Authenticate a user with username and password.
      */
@@ -32,14 +38,27 @@ class AuthController extends Controller
         ]);
 
         $user = User::query()->where('username', $credentials['username'])->first();
+        $hash = $user?->password ?? self::DUMMY_HASH;
+        $passwordMatches = Hash::check($credentials['password'], $hash);
 
-        if (! $user || ! Hash::check($credentials['password'], $user->password)) {
+        if (! $user || ! $passwordMatches) {
+            SecurityLogger::warning('auth.api.login_failed', [
+                'username' => $credentials['username'],
+                'guard' => 'api',
+            ]);
+
             throw ValidationException::withMessages([
                 'username' => 'Username atau password yang Anda masukkan salah.',
             ]);
         }
 
         $token = $user->createToken($credentials['device_name'] ?? 'android')->plainTextToken;
+
+        SecurityLogger::info('auth.api.login', [
+            'user_id' => $user->id,
+            'guard' => 'api',
+            'device' => $credentials['device_name'] ?? 'android',
+        ]);
 
         return response()->json([
             'message' => 'Berhasil masuk.',
@@ -48,7 +67,7 @@ class AuthController extends Controller
                 'token_type' => 'Bearer',
                 'user' => (new UserResource($user))->resolve($request),
             ],
-        ]);
+        ], 200, ['Cache-Control' => 'no-store']);
     }
 
     /**
@@ -60,7 +79,7 @@ class AuthController extends Controller
         GoogleAccountService $accounts,
     ): JsonResponse {
         $validated = $request->validate([
-            'id_token' => ['required', 'string'],
+            'id_token' => ['required', 'string', 'max:4096'],
             'device_name' => ['nullable', 'string', 'max:100'],
         ], [
             'id_token.required' => 'Token Google wajib dikirim.',
@@ -69,6 +88,10 @@ class AuthController extends Controller
         try {
             $payload = $verifier->verify($validated['id_token']);
         } catch (InvalidGoogleTokenException $e) {
+            SecurityLogger::warning('auth.api.google_failed', [
+                'reason' => $e->getMessage(),
+            ]);
+
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
@@ -79,6 +102,7 @@ class AuthController extends Controller
             $email,
             isset($payload['name']) ? (string) $payload['name'] : null,
             isset($payload['picture']) ? (string) $payload['picture'] : null,
+            true,
         );
 
         if (! $user) {
@@ -89,6 +113,11 @@ class AuthController extends Controller
 
         $token = $user->createToken($validated['device_name'] ?? 'android')->plainTextToken;
 
+        SecurityLogger::info('auth.api.google_login', [
+            'user_id' => $user->id,
+            'device' => $validated['device_name'] ?? 'android',
+        ]);
+
         return response()->json([
             'message' => 'Berhasil masuk dengan Google.',
             'data' => [
@@ -96,7 +125,7 @@ class AuthController extends Controller
                 'token_type' => 'Bearer',
                 'user' => (new UserResource($user))->resolve($request),
             ],
-        ]);
+        ], 200, ['Cache-Control' => 'no-store']);
     }
 
     /**
@@ -114,11 +143,17 @@ class AuthController extends Controller
      */
     public function logout(Request $request): JsonResponse
     {
-        $token = $request->user()->currentAccessToken();
+        $user = $request->user();
+        $token = $user->currentAccessToken();
 
         if ($token instanceof PersonalAccessToken) {
             $token->delete();
         }
+
+        SecurityLogger::info('auth.api.logout', [
+            'user_id' => $user->id,
+            'guard' => 'api',
+        ]);
 
         return response()->json(['message' => 'Anda berhasil keluar.']);
     }

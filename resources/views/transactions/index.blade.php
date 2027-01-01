@@ -151,7 +151,7 @@
                                         <span class="hidden sm:inline">Edit</span>
                                     </button>
 
-                                    <form method="POST" action="{{ route('transactions.destroy', $transaction) }}" onsubmit="return confirm('Yakin ingin menghapus transaksi ini? Tindakan ini tidak dapat dibatalkan.');">
+                                    <form method="POST" action="{{ route('transactions.destroy', $transaction) }}" data-confirm="Yakin ingin menghapus transaksi ini? Tindakan ini tidak dapat dibatalkan.">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 transition hover:border-red-200 hover:bg-red-100" title="Hapus transaksi">
@@ -225,7 +225,7 @@
 @endsection
 
 @push('scripts')
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
         (() => {
             const modal = document.getElementById('editModal');
             const form = document.getElementById('editForm');

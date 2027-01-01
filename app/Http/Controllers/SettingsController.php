@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Setting;
 use App\Support\GitRepository;
+use App\Support\SecurityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -64,13 +65,20 @@ class SettingsController extends Controller
         Setting::put('github_repo', (string) $repo);
         Setting::put('github_branch', $branch);
 
+        SecurityLogger::warning('admin.settings.saved', [
+            'user_id' => $request->user()?->id,
+            'token_updated' => $request->filled('github_token'),
+            'repo' => $repo,
+            'branch' => $branch,
+        ]);
+
         return back()->with('success', 'Pengaturan update GitHub berhasil disimpan.');
     }
 
     /**
      * Pull the latest version of the application from GitHub.
      */
-    public function updateApplication(): RedirectResponse
+    public function updateApplication(Request $request): RedirectResponse
     {
         $token = (string) Setting::get('github_token', '');
         $repo = (string) (Setting::get('github_repo') ?: GitRepository::ownerRepo() ?: '');
@@ -100,21 +108,59 @@ class SettingsController extends Controller
             ]);
         }
 
-        $repositoryUrl = sprintf('https://x-access-token:%s@github.com/%s.git', $token, $repo);
+        // Validasi ulang nilai dari database/Setting sebelum dipakai sebagai
+        // argumen Git agar tidak bisa disisipi opsi (mis. branch diawali "-")
+        // atau host lain.
+        if (preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo) !== 1) {
+            return back()->with('tool_result', [
+                'status' => 'error',
+                'title' => 'Update aplikasi belum bisa dijalankan',
+                'output' => 'Repository GitHub tidak valid. Gunakan format pemilik/repository.',
+            ]);
+        }
+
+        if (
+            preg_match('#^[A-Za-z0-9._/-]+$#', $branch) !== 1
+            || str_starts_with($branch, '-')
+            || str_contains($branch, '..')
+        ) {
+            return back()->with('tool_result', [
+                'status' => 'error',
+                'title' => 'Update aplikasi belum bisa dijalankan',
+                'output' => 'Nama branch tidak valid.',
+            ]);
+        }
+
+        $repositoryUrl = sprintf('https://github.com/%s.git', $repo);
+        $basicAuth = base64_encode('x-access-token:'.$token);
 
         try {
+            // Token dikirim lewat environment variable konfigurasi Git
+            // (GIT_CONFIG_COUNT/KEY/VALUE), bukan di argumen URL, agar tidak
+            // terlihat di daftar proses (ps) atau log command.
             $process = new Process(
-                ['git', 'pull', '--ff-only', '--no-edit', $repositoryUrl, $branch],
+                ['git', 'pull', '--ff-only', '--no-edit', '--', $repositoryUrl, $branch],
                 base_path(),
-                ['GIT_TERMINAL_PROMPT' => '0']
+                [
+                    'GIT_TERMINAL_PROMPT' => '0',
+                    'GIT_CONFIG_COUNT' => '1',
+                    'GIT_CONFIG_KEY_0' => 'http.https://github.com/.extraheader',
+                    'GIT_CONFIG_VALUE_0' => 'Authorization: Basic '.$basicAuth,
+                ]
             );
             $process->setTimeout(180);
             $process->run();
 
             $output = trim($process->getOutput()."\n".$process->getErrorOutput());
-            $output = str_replace($token, '***', $output);
+            $output = str_replace([$token, $basicAuth], '***', $output);
 
             if (! $process->isSuccessful()) {
+                SecurityLogger::warning('admin.update.failed', [
+                    'user_id' => $request->user()?->id,
+                    'repo' => $repo,
+                    'branch' => $branch,
+                ]);
+
                 return back()->with('tool_result', [
                     'status' => 'error',
                     'title' => 'Update aplikasi gagal',
@@ -123,6 +169,12 @@ class SettingsController extends Controller
             }
 
             Artisan::call('optimize:clear');
+
+            SecurityLogger::warning('admin.update.succeeded', [
+                'user_id' => $request->user()?->id,
+                'repo' => $repo,
+                'branch' => $branch,
+            ]);
 
             return back()->with('tool_result', [
                 'status' => 'success',
@@ -133,7 +185,7 @@ class SettingsController extends Controller
             return back()->with('tool_result', [
                 'status' => 'error',
                 'title' => 'Update aplikasi gagal',
-                'output' => 'Terjadi kesalahan: '.str_replace($token, '***', $e->getMessage()),
+                'output' => 'Terjadi kesalahan: '.str_replace([$token, $basicAuth], '***', $e->getMessage()),
             ]);
         }
     }
@@ -141,11 +193,15 @@ class SettingsController extends Controller
     /**
      * Run the database migrations.
      */
-    public function migrate(): RedirectResponse
+    public function migrate(Request $request): RedirectResponse
     {
         try {
             Artisan::call('migrate', ['--force' => true]);
             $output = trim(Artisan::output());
+
+            SecurityLogger::warning('admin.maintenance.migrate', [
+                'user_id' => $request->user()?->id,
+            ]);
 
             return back()->with('tool_result', [
                 'status' => 'success',
@@ -164,11 +220,15 @@ class SettingsController extends Controller
     /**
      * Clear all application caches.
      */
-    public function clearCache(): RedirectResponse
+    public function clearCache(Request $request): RedirectResponse
     {
         try {
             Artisan::call('optimize:clear');
             $output = trim(Artisan::output());
+
+            SecurityLogger::warning('admin.maintenance.clear_cache', [
+                'user_id' => $request->user()?->id,
+            ]);
 
             return back()->with('tool_result', [
                 'status' => 'success',

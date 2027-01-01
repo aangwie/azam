@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>Menyelesaikan login &middot; {{ config('app.name') }}</title>
-    <style>
+    <style nonce="{{ Vite::cspNonce() }}">
         :root { color-scheme: light; }
         * { box-sizing: border-box; }
         body {
@@ -65,7 +65,7 @@
         <p class="status" id="status">&nbsp;</p>
     </div>
 
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
         (() => {
             const openApp = document.getElementById('openApp');
             const status = document.getElementById('status');

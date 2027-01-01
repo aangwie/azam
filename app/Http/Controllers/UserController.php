@@ -4,10 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\SecurityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
@@ -69,13 +70,19 @@ class UserController extends Controller
             'role' => 'peran',
         ]);
 
-        User::query()->create([
+        $created = User::query()->create([
             'name' => $validated['name'],
             'username' => $validated['username'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
             'role' => $validated['role'],
             'email_verified_at' => now(),
+        ]);
+
+        SecurityLogger::warning('admin.user.created', [
+            'actor_id' => $request->user()?->id,
+            'user_id' => $created->id,
+            'role' => $created->role,
         ]);
 
         return back()->with('success', 'Akun '.$validated['name'].' berhasil dibuat.');
@@ -106,15 +113,33 @@ class UserController extends Controller
             return back()->with('error', 'Tidak dapat mengubah peran admin terakhir. Buat admin lain terlebih dahulu.');
         }
 
+        $roleChanged = $user->role !== $validated['role'];
+        $emailChanged = strcasecmp((string) $user->email, (string) $validated['email']) !== 0;
+        $passwordChanged = filled($validated['password'] ?? null);
+
         $user->name = $validated['name'];
         $user->email = $validated['email'];
         $user->role = $validated['role'];
 
-        if (filled($validated['password'] ?? null)) {
+        if ($passwordChanged) {
             $user->password = Hash::make($validated['password']);
         }
 
         $user->save();
+
+        // Perubahan kredensial/peran membatalkan seluruh token API milik akun
+        // tersebut agar sesi lama tidak tetap berlaku.
+        if ($roleChanged || $emailChanged || $passwordChanged) {
+            $user->tokens()->delete();
+        }
+
+        SecurityLogger::warning('admin.user.updated', [
+            'actor_id' => $request->user()?->id,
+            'user_id' => $user->id,
+            'role_changed' => $roleChanged,
+            'email_changed' => $emailChanged,
+            'password_changed' => $passwordChanged,
+        ]);
 
         return back()->with('success', 'Data pengguna '.$user->name.' berhasil diperbarui.');
     }
@@ -132,13 +157,21 @@ class UserController extends Controller
             return back()->with('error', 'Tidak dapat menghapus admin terakhir.');
         }
 
+        $deletedId = $user->id;
+        $deletedName = $user->name;
+
         DB::transaction(function () use ($user) {
             Transaction::query()->where('user_id', $user->id)->delete();
             $user->tokens()->delete();
             $user->delete();
         });
 
-        return back()->with('success', 'Akun '.$user->name.' beserta datanya berhasil dihapus.');
+        SecurityLogger::warning('admin.user.deleted', [
+            'actor_id' => $request->user()?->id,
+            'user_id' => $deletedId,
+        ]);
+
+        return back()->with('success', 'Akun '.$deletedName.' beserta datanya berhasil dihapus.');
     }
 
     /**

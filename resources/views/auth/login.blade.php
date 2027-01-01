@@ -108,7 +108,7 @@
 @endsection
 
 @push('scripts')
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
         (() => {
             const password = document.getElementById('password');
             const toggle = document.getElementById('togglePassword');

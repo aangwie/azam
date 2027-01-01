@@ -37,7 +37,10 @@ return [
     |
     */
 
-    'guard' => ['web'],
+    // Token API hanya menerima Bearer token. Sesi cookie web tidak dipakai
+    // untuk mengautentikasi endpoint /api sehingga tidak ada risiko CSRF
+    // berbasis cookie pada API.
+    'guard' => [],
 
     /*
     |--------------------------------------------------------------------------
@@ -50,7 +53,7 @@ return [
     |
     */
 
-    'expiration' => null,
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 60 * 24 * 7),
 
     /*
     |--------------------------------------------------------------------------

@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/api_client.dart';
@@ -122,11 +125,19 @@ class AuthProvider extends ChangeNotifier {
     _googleCompleter = completer;
 
     try {
+      // PKCE: verifier hanya disimpan di perangkat dan tidak pernah dikirim
+      // ke browser. Server mengikat kode handoff ke challenge turunannya,
+      // sehingga aplikasi lain yang membajak skema azam:// tetap tidak bisa
+      // menukar kode menjadi token.
+      final verifier = _generateCodeVerifier();
+      await _store.savePkceVerifier(verifier);
+
       final opened = await _deepLinks.openUrl(
-        AppConfig.googleAuthUri().toString(),
+        AppConfig.googleAuthUri(codeChallenge: _codeChallenge(verifier)).toString(),
       );
 
       if (!opened) {
+        await _store.clearPkceVerifier();
         _error =
             'Tidak dapat membuka browser untuk login Google. Pastikan ada aplikasi browser di perangkat ini.';
         return;
@@ -138,6 +149,7 @@ class AuthProvider extends ChangeNotifier {
       );
 
       if (code == null) {
+        await _store.clearPkceVerifier();
         _error ??=
             'Login Google belum selesai. Silakan ulangi dan selesaikan proses di browser.';
         return;
@@ -211,11 +223,30 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  static String _generateCodeVerifier() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(32, (_) => random.nextInt(256));
+
+    return base64UrlEncode(bytes).replaceAll('=', '');
+  }
+
+  static String _codeChallenge(String verifier) {
+    final digest = sha256.convert(utf8.encode(verifier));
+
+    return base64UrlEncode(digest.bytes).replaceAll('=', '');
+  }
+
+  static bool _isAuthCallback(Uri uri) {
+    return uri.scheme == 'azam' &&
+        uri.host == 'auth' &&
+        uri.path == '/callback';
+  }
+
   /// Processes the link that launched the app and waits for the result.
   Future<void> _completeInitialLink(String link) async {
     final uri = Uri.tryParse(link);
 
-    if (uri == null) {
+    if (uri == null || !_isAuthCallback(uri)) {
       return;
     }
 
@@ -240,7 +271,7 @@ class AuthProvider extends ChangeNotifier {
   void _handleDeepLink(String link) {
     final uri = Uri.tryParse(link);
 
-    if (uri == null) {
+    if (uri == null || !_isAuthCallback(uri)) {
       return;
     }
 
@@ -282,10 +313,19 @@ class AuthProvider extends ChangeNotifier {
     }
 
     try {
+      final verifier = await _store.readPkceVerifier();
+
+      if (verifier == null || verifier.isEmpty) {
+        _error =
+            'Verifikasi login Google tidak ditemukan. Silakan ulangi login dari awal.';
+        return;
+      }
+
       final response = await _api.post(
         '/auth/google/exchange',
         body: <String, dynamic>{
           'code': code,
+          'code_verifier': verifier,
           'device_name': AppConfig.deviceName,
         },
       );
@@ -296,6 +336,8 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {
       _error = 'Gagal menyelesaikan login Google. Silakan coba lagi.';
     } finally {
+      await _store.clearPkceVerifier();
+
       if (!wasBusy) {
         _setBusy(false);
       }

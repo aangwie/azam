@@ -12,6 +12,7 @@ class TokenStore {
   static const _tokenKey = 'azam_token';
   static const _userKey = 'azam_user';
   static const _baseUrlKey = 'azam_base_url';
+  static const _pkceKey = 'azam_pkce_verifier';
 
   final FlutterSecureStorage _storage;
 
@@ -33,6 +34,30 @@ class TokenStore {
       await _storage.write(key: _baseUrlKey, value: value);
     } catch (_) {
       // Gagal menyimpan konfigurasi tidak boleh membuat aplikasi crash.
+    }
+  }
+
+  Future<void> savePkceVerifier(String value) async {
+    try {
+      await _storage.write(key: _pkceKey, value: value);
+    } catch (_) {
+      // Gagal menyimpan verifier akan menggagalkan exchange dengan aman.
+    }
+  }
+
+  Future<String?> readPkceVerifier() async {
+    try {
+      return await _storage.read(key: _pkceKey);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearPkceVerifier() async {
+    try {
+      await _storage.delete(key: _pkceKey);
+    } catch (_) {
+      // Abaikan kegagalan hapus verifier.
     }
   }
 
