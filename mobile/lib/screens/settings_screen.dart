@@ -441,7 +441,7 @@ class _ServerUrlEditorState extends State<_ServerUrlEditor> {
           ShadInput(
             controller: _controller,
             enabled: !_saving,
-            placeholder: const Text('https://azam.billnesia.com/api/v1'),
+            placeholder: const Text('https://multazam.hiihuu.my.id/api/v1'),
             leading: const Icon(LucideIcons.link, size: 16),
             keyboardType: TextInputType.url,
             autocorrect: false,
@@ -470,7 +470,7 @@ class _ServerUrlEditorState extends State<_ServerUrlEditor> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'Contoh: http://192.168.1.10:8000 atau https://azam.billnesia.com/api/v1',
+                'Contoh: http://192.168.1.10:8000 atau https://multazam.hiihuu.my.id/api/v1',
                 style: theme.textTheme.small.copyWith(
                   fontSize: 10.5,
                   color: theme.colorScheme.mutedForeground,

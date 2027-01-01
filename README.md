@@ -63,9 +63,8 @@ APK rilis yang siap dipasang juga sudah tersedia di
 
 | Arsitektur | Berkas |
 | --- | --- |
-| v7 (armeabi-v7a) | `azam-tabungan-1.0.0-armeabi-v7a.apk` |
-| v8 (arm64-v8a) | `azam-tabungan-1.0.0-arm64-v8a.apk` |
-| x86_64 (emulator) | `azam-tabungan-1.0.0-x86_64.apk` |
+| v7 (armeabi-v7a) | `azam-tabungan-1.0.2-armeabi-v7a.apk` |
+| v8 (arm64-v8a) | `azam-tabungan-1.0.2-arm64-v8a.apk` |
 
 Panduan lengkap (termasuk pembuatan OAuth client Android, SHA-1, dan
 `API_BASE_URL`) ada di [`mobile/README.md`](mobile/README.md).

@@ -1,7 +1,7 @@
 # Azam Tabungan — Aplikasi Android (Flutter)
 
 Aplikasi Android untuk mencatat tabungan **masuk (debet)** dan **keluar (kredit)**.
-Aplikasi ini adalah klien dari server Laravel di `https://azam.billnesia.com` dan
+Aplikasi ini adalah klien dari server Laravel di `https://multazam.hiihuu.my.id` dan
 memakai **login Google** yang sama dengan versi web.
 
 Seluruh data transaksi disimpan di **MySQL pada server Laravel**. Aplikasi Android
@@ -36,12 +36,12 @@ Nilai dapat diubah saat build memakai `--dart-define`:
 
 | Variabel | Default | Keterangan |
 | --- | --- | --- |
-| `API_BASE_URL` | `https://azam.billnesia.com/api/v1` | Base URL API Laravel |
+| `API_BASE_URL` | `https://multazam.hiihuu.my.id/api/v1` | Base URL API Laravel |
 | `GOOGLE_WEB_CLIENT_ID` | Web client ID di `lib/core/app_config.dart` | Harus sama dengan `GOOGLE_CLIENT_ID` server |
 
 Base URL API juga dapat diubah **langsung dari aplikasi** melalui menu
 **Pengaturan → Koneksi → Base URL API**. Masukkan alamat server Laravel, misalnya
-`http://192.168.1.10:8000` atau `https://azam.billnesia.com/api/v1`; akhiran
+`http://192.168.1.10:8000` atau `https://multazam.hiihuu.my.id/api/v1`; akhiran
 `/api/v1` ditambahkan otomatis bila belum ada. Nilai disimpan di perangkat.
 Mengganti server akan mengakhiri sesi saat ini sehingga Anda perlu masuk
 kembali ke server baru. Koneksi `http://` (tanpa HTTPS) diizinkan untuk server
@@ -50,7 +50,7 @@ lokal/jaringan internal.
 Contoh:
 
 ```bash
-flutter run --dart-define=API_BASE_URL=https://azam.billnesia.com/api/v1
+flutter run --dart-define=API_BASE_URL=https://multazam.hiihuu.my.id/api/v1
 ```
 
 ## Login Google di Android
@@ -58,7 +58,7 @@ flutter run --dart-define=API_BASE_URL=https://azam.billnesia.com/api/v1
 Aplikasi memakai **alur OAuth yang sama dengan versi web**, sehingga tidak perlu
 OAuth client tambahan atau `google-services.json`:
 
-1. Aplikasi membuka `https://azam.billnesia.com/auth/google?mobile=android` di
+1. Aplikasi membuka `https://multazam.hiihuu.my.id/auth/google?mobile=android` di
    browser perangkat.
 2. Server **menyimpan niat handoff di session** lalu mengarahkan ke Google.
    Session ini penting karena Google hanya mengembalikan pengguna ke
@@ -77,7 +77,7 @@ OAuth client tambahan atau `google-services.json`:
 Karena itu, syaratnya hanya konfigurasi Google yang **sudah dipakai versi web**:
 
 - `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` terisi di `.env` server.
-- `GOOGLE_REDIRECT_URI` = `https://azam.billnesia.com/auth/google/callback`
+- `GOOGLE_REDIRECT_URI` = `https://multazam.hiihuu.my.id/auth/google/callback`
   dan URI tersebut terdaftar di **Authorized redirect URIs** pada OAuth client
   bertipe *Web application*.
 - Semua akun Google diizinkan masuk; akun baru otomatis dibuat dengan peran
@@ -112,12 +112,8 @@ Pilih sesuai arsitektur perangkat:
 
 | Arsitektur | APK | Ukuran | Perangkat |
 | --- | --- | --- | --- |
-| **v7** / armeabi-v7a | `azam-tabungan-1.0.0-armeabi-v7a.apk` | 17,2 MB | HP Android 32-bit (keluaran lama) |
-| **v8** / arm64-v8a | `azam-tabungan-1.0.0-arm64-v8a.apk` | 19,3 MB | Sebagian besar HP Android modern |
-| **x86_64** | `azam-tabungan-1.0.0-x86_64.apk` | 20,5 MB | Emulator Android (Google APIs / Play) |
-
-> Flutter tidak lagi mendukung **x86 32-bit**, sehingga padanan terdekatnya
-> adalah **x86_64**. Pakai APK ini hanya untuk emulator.
+| **v7** / armeabi-v7a | `azam-tabungan-1.0.2-armeabi-v7a.apk` | 17,3 MB | HP Android 32-bit |
+| **v8** / arm64-v8a | `azam-tabungan-1.0.2-arm64-v8a.apk` | 19,3 MB | Sebagian besar HP Android modern |
 
 Periksa keutuhan unduhan dengan `releases/SHA256SUMS.txt`:
 

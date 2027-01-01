@@ -8,12 +8,12 @@ class AppConfig {
   const AppConfig._();
 
   static const String appName = 'Azam Tabungan';
-  static const String appVersion = '1.0.0';
-  static const String webUrl = 'https://azam.billnesia.com';
+  static const String appVersion = '1.0.2';
+  static const String webUrl = 'https://multazam.hiihuu.my.id';
 
   static const String defaultApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://azam.billnesia.com/api/v1',
+    defaultValue: 'https://multazam.hiihuu.my.id/api/v1',
   );
 
   static String _apiBaseUrl = defaultApiBaseUrl;
@@ -89,7 +89,7 @@ class AppConfig {
 
     if (uri == null || !uri.hasAuthority || uri.host.isEmpty) {
       throw const FormatException(
-        'Format URL tidak valid. Contoh: https://azam.billnesia.com/api/v1',
+        'Format URL tidak valid. Contoh: https://multazam.hiihuu.my.id/api/v1',
       );
     }
 
