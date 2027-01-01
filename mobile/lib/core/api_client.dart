@@ -26,7 +26,8 @@ class ApiClient {
   ApiClient({required this.baseUrl, http.Client? client})
       : _client = client ?? http.Client();
 
-  final String baseUrl;
+  /// Base URL API. Dapat diubah saat aplikasi berjalan dari menu Pengaturan.
+  String baseUrl;
   final http.Client _client;
 
   String? token;

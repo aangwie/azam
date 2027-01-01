@@ -11,8 +11,30 @@ class TokenStore {
 
   static const _tokenKey = 'azam_token';
   static const _userKey = 'azam_user';
+  static const _baseUrlKey = 'azam_base_url';
 
   final FlutterSecureStorage _storage;
+
+  Future<String?> readBaseUrl() async {
+    try {
+      final value = await _storage.read(key: _baseUrlKey);
+      if (value == null || value.trim().isEmpty) {
+        return null;
+      }
+
+      return value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveBaseUrl(String value) async {
+    try {
+      await _storage.write(key: _baseUrlKey, value: value);
+    } catch (_) {
+      // Gagal menyimpan konfigurasi tidak boleh membuat aplikasi crash.
+    }
+  }
 
   Future<String?> readToken() async {
     try {

@@ -175,17 +175,12 @@ class SettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Column(
             children: <Widget>[
-              _InfoRow(
-                icon: LucideIcons.server,
-                label: 'Server API',
-                value: AppConfig.apiBaseUrl,
-                theme: theme,
-              ),
+              _ServerUrlEditor(theme: theme),
               Divider(height: 1, color: theme.colorScheme.border),
               _InfoRow(
                 icon: LucideIcons.wallet,
                 label: 'Versi web',
-                value: AppConfig.webUrl,
+                value: AppConfig.webBaseUrl,
                 theme: theme,
               ),
               Divider(height: 1, color: theme.colorScheme.border),
@@ -295,6 +290,225 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ServerUrlEditor extends StatefulWidget {
+  const _ServerUrlEditor({required this.theme});
+
+  final ShadThemeData theme;
+
+  @override
+  State<_ServerUrlEditor> createState() => _ServerUrlEditorState();
+}
+
+class _ServerUrlEditorState extends State<_ServerUrlEditor> {
+  late final TextEditingController _controller;
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: AppConfig.apiBaseUrl);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    FocusScope.of(context).unfocus();
+
+    final String normalized;
+
+    try {
+      normalized = AppConfig.normalizeApiBaseUrl(_controller.text);
+    } on FormatException catch (e) {
+      setState(() => _error = e.message);
+      return;
+    }
+
+    setState(() {
+      _error = null;
+      _controller.text = normalized;
+    });
+
+    if (normalized == AppConfig.apiBaseUrl) {
+      return;
+    }
+
+    final confirmed = await showShadDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return ShadDialog.alert(
+          title: const Text('Ganti server API?'),
+          description: Text(
+            'Aplikasi akan terhubung ke:\n$normalized\n\n'
+            'Sesi saat ini akan berakhir dan Anda perlu masuk kembali.',
+          ),
+          actions: <Widget>[
+            ShadButton.outline(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Batal'),
+            ),
+            ShadButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Ganti Server'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) {
+      return;
+    }
+
+    setState(() => _saving = true);
+    context.read<FinanceProvider>().reset();
+    final error = await context.read<AuthProvider>().updateBaseUrl(normalized);
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _saving = false;
+      _error = error;
+    });
+  }
+
+  void _fillDefault() {
+    setState(() {
+      _controller.text = AppConfig.defaultApiBaseUrl;
+      _error = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final errorColor = theme.colorScheme.destructive;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: AppColors.orangeSoft,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Icon(
+                  LucideIcons.server,
+                  size: 15,
+                  color: AppColors.orange,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Base URL API',
+                      style: theme.textTheme.small.copyWith(
+                        fontSize: 10.5,
+                        color: theme.colorScheme.mutedForeground,
+                      ),
+                    ),
+                    Text(
+                      'Dapat diubah manual sesuai server Laravel Anda',
+                      style: theme.textTheme.small.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ShadInput(
+            controller: _controller,
+            enabled: !_saving,
+            placeholder: const Text('https://azam.billnesia.com/api/v1'),
+            leading: const Icon(LucideIcons.link, size: 16),
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.done,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            onSubmitted: (_) => _saving ? null : _save(),
+            onChanged: (_) {
+              if (_error != null) {
+                setState(() => _error = null);
+              }
+            },
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                _error!,
+                style: theme.textTheme.small.copyWith(
+                  fontSize: 11,
+                  color: errorColor,
+                ),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Contoh: http://192.168.1.10:8000 atau https://azam.billnesia.com/api/v1',
+                style: theme.textTheme.small.copyWith(
+                  fontSize: 10.5,
+                  color: theme.colorScheme.mutedForeground,
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: ShadButton(
+                  height: 40,
+                  enabled: !_saving,
+                  leading: _saving
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(LucideIcons.save, size: 15),
+                  onPressed: _saving ? null : _save,
+                  child: Text(_saving ? 'Menyimpan...' : 'Simpan'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ShadButton.outline(
+                height: 40,
+                enabled: !_saving,
+                onPressed: _saving ? null : _fillDefault,
+                child: const Text('Default'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

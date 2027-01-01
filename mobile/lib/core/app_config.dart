@@ -1,7 +1,9 @@
-/// Static application configuration.
+/// Application configuration.
 ///
-/// Values can be overridden at build time, for example:
+/// Nilai awal dapat ditimpa saat build, misalnya:
 /// `flutter build apk --dart-define=API_BASE_URL=https://example.com/api/v1`.
+/// Base URL juga dapat diubah langsung dari menu Pengaturan (profil) dan
+/// disimpan di perangkat.
 class AppConfig {
   const AppConfig._();
 
@@ -9,10 +11,20 @@ class AppConfig {
   static const String appVersion = '1.0.0';
   static const String webUrl = 'https://azam.billnesia.com';
 
-  static const String apiBaseUrl = String.fromEnvironment(
+  static const String defaultApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'https://azam.billnesia.com/api/v1',
   );
+
+  static String _apiBaseUrl = defaultApiBaseUrl;
+
+  /// Base URL API yang sedang dipakai aplikasi.
+  static String get apiBaseUrl => _apiBaseUrl;
+
+  /// Tetapkan base URL API yang sudah tervalidasi.
+  static void setApiBaseUrl(String value) {
+    _apiBaseUrl = normalizeApiBaseUrl(value);
+  }
 
   /// The Web OAuth client ID from Google Cloud Console.
   ///
@@ -28,17 +40,17 @@ class AppConfig {
   /// The device name stored on the Sanctum token.
   static const String deviceName = 'Azam Tabungan Android';
 
-  static String get apiHost => Uri.tryParse(apiBaseUrl)?.host ?? apiBaseUrl;
+  static String get apiHost => Uri.tryParse(_apiBaseUrl)?.host ?? _apiBaseUrl;
 
   /// Base URL of the Laravel web application (API base without `/api/v1`).
   static String get webBaseUrl {
-    final int index = apiBaseUrl.indexOf('/api');
+    final int index = _apiBaseUrl.indexOf('/api');
 
     if (index > 0) {
-      return apiBaseUrl.substring(0, index);
+      return _apiBaseUrl.substring(0, index);
     }
 
-    return webUrl;
+    return _apiBaseUrl;
   }
 
   /// The URL opened in the browser to start the Google login.
@@ -52,5 +64,70 @@ class AppConfig {
         'device': device,
       },
     );
+  }
+
+  /// Normalisasi base URL API yang diisi pengguna.
+  ///
+  /// - Menambahkan skema `https://` bila pengguna tidak menuliskannya.
+  /// - Menambahkan akhiran `/api/v1` bila belum ada.
+  /// - Membuang garis miring di akhir.
+  ///
+  /// Melempar [FormatException] dengan pesan yang siap ditampilkan bila URL
+  /// tidak valid.
+  static String normalizeApiBaseUrl(String raw) {
+    var value = raw.trim();
+
+    if (value.isEmpty) {
+      throw const FormatException('Base URL tidak boleh kosong.');
+    }
+
+    if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://').hasMatch(value)) {
+      value = 'https://$value';
+    }
+
+    final uri = Uri.tryParse(value);
+
+    if (uri == null || !uri.hasAuthority || uri.host.isEmpty) {
+      throw const FormatException(
+        'Format URL tidak valid. Contoh: https://azam.billnesia.com/api/v1',
+      );
+    }
+
+    final scheme = uri.scheme.toLowerCase();
+
+    if (scheme != 'http' && scheme != 'https') {
+      throw const FormatException(
+        'Base URL harus memakai http:// atau https://.',
+      );
+    }
+
+    if (uri.hasQuery || uri.hasFragment) {
+      throw const FormatException(
+        'Base URL tidak boleh memuat tanda tanya (?) atau pagar (#).',
+      );
+    }
+
+    if (uri.userInfo.isNotEmpty) {
+      throw const FormatException(
+        'Base URL tidak boleh memuat username atau password.',
+      );
+    }
+
+    var path = uri.path;
+
+    while (path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+
+    if (!path.toLowerCase().endsWith('/api/v1')) {
+      path = '$path/api/v1';
+    }
+
+    return Uri(
+      scheme: scheme,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+      path: path,
+    ).toString();
   }
 }

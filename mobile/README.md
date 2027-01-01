@@ -39,6 +39,14 @@ Nilai dapat diubah saat build memakai `--dart-define`:
 | `API_BASE_URL` | `https://azam.billnesia.com/api/v1` | Base URL API Laravel |
 | `GOOGLE_WEB_CLIENT_ID` | Web client ID di `lib/core/app_config.dart` | Harus sama dengan `GOOGLE_CLIENT_ID` server |
 
+Base URL API juga dapat diubah **langsung dari aplikasi** melalui menu
+**Pengaturan → Koneksi → Base URL API**. Masukkan alamat server Laravel, misalnya
+`http://192.168.1.10:8000` atau `https://azam.billnesia.com/api/v1`; akhiran
+`/api/v1` ditambahkan otomatis bila belum ada. Nilai disimpan di perangkat.
+Mengganti server akan mengakhiri sesi saat ini sehingga Anda perlu masuk
+kembali ke server baru. Koneksi `http://` (tanpa HTTPS) diizinkan untuk server
+lokal/jaringan internal.
+
 Contoh:
 
 ```bash

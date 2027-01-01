@@ -154,6 +154,32 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Mengubah base URL API dan menyimpannya di perangkat.
+  ///
+  /// Mengembalikan pesan kesalahan, atau `null` bila berhasil. Karena token
+  /// akses terikat pada server lama, sesi saat ini diakhiri sehingga pengguna
+  /// perlu masuk kembali ke server baru.
+  Future<String?> updateBaseUrl(String input) async {
+    final String normalized;
+
+    try {
+      normalized = AppConfig.normalizeApiBaseUrl(input);
+    } on FormatException catch (e) {
+      return e.message;
+    }
+
+    if (normalized == AppConfig.apiBaseUrl) {
+      return null;
+    }
+
+    await _store.saveBaseUrl(normalized);
+    AppConfig.setApiBaseUrl(normalized);
+    _api.baseUrl = normalized;
+    await _clearSession();
+
+    return null;
+  }
+
   Future<void> logout() async {
     _setBusy(true);
 

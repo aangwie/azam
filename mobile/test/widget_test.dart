@@ -1,9 +1,55 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:azam_tabungan/core/app_config.dart';
 import 'package:azam_tabungan/core/formatters.dart';
 import 'package:azam_tabungan/models/transaction.dart';
 
 void main() {
+  group('AppConfig.normalizeApiBaseUrl', () {
+    test('adds /api/v1 when only the host is given', () {
+      expect(
+        AppConfig.normalizeApiBaseUrl('https://example.com'),
+        'https://example.com/api/v1',
+      );
+    });
+
+    test('keeps the port and removes trailing slashes', () {
+      expect(
+        AppConfig.normalizeApiBaseUrl('http://192.168.1.10:8000/'),
+        'http://192.168.1.10:8000/api/v1',
+      );
+    });
+
+    test('keeps an existing /api/v1 path', () {
+      expect(
+        AppConfig.normalizeApiBaseUrl('http://localhost:8000/api/v1/'),
+        'http://localhost:8000/api/v1',
+      );
+    });
+
+    test('defaults to https when the scheme is missing', () {
+      expect(
+        AppConfig.normalizeApiBaseUrl('server.example.com'),
+        'https://server.example.com/api/v1',
+      );
+    });
+
+    test('rejects invalid urls', () {
+      expect(
+        () => AppConfig.normalizeApiBaseUrl(''),
+        throwsFormatException,
+      );
+      expect(
+        () => AppConfig.normalizeApiBaseUrl('ftp://example.com'),
+        throwsFormatException,
+      );
+      expect(
+        () => AppConfig.normalizeApiBaseUrl('https://example.com?x=1'),
+        throwsFormatException,
+      );
+    });
+  });
+
   group('formatters', () {
     test('rupiah formats Indonesian rupiah', () {
       expect(rupiah(1250000), 'Rp 1.250.000');
